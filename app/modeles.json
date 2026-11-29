@@ -216,8 +216,8 @@
       "nom": "Z-Image Turbo",
       "quantification": "Q4_K",
       "detail": {
-        "fr": "Création seulement, autre style d'image",
-        "en": "Creation only, another image style"
+        "fr": "Création seulement pour l'instant (pas de modification, pas de personnages), autre style d'image",
+        "en": "Creation only for now (no editing, no characters), another image style"
       },
       "page": "https://huggingface.co/leejet/Z-Image-Turbo-GGUF",
       "url": "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_K.gguf",
@@ -824,8 +824,8 @@
         "en": "Z-Image Turbo"
       },
       "description": {
-        "fr": "Z-Image Turbo : un autre style d'image, création seulement, licence Apache-2.0.",
-        "en": "Z-Image Turbo: another image style, creation only, Apache-2.0 license."
+        "fr": "Z-Image Turbo : un autre style d'image, licence Apache-2.0. Création seulement pour l'instant : il ne modifie pas une image et n'utilise pas les personnages. Pour modifier, choisis FLUX.2 klein ou Qwen-Image.",
+        "en": "Z-Image Turbo: another image style, Apache-2.0 license. Creation only for now: it can't edit an image or use characters. To edit, pick FLUX.2 klein or Qwen-Image."
       },
       "materiel": {
         "fr": "Carte de 4 Go ou plus, ou processeur seul",

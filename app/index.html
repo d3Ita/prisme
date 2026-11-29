@@ -43,6 +43,7 @@ const EN = {
   // Premier lancement
   'Encore une étape avant de créer': 'One more step before creating',
   'Il reste à installer le moteur d\'images et à choisir tes modèles :': 'Install the image engine and choose your models:',
+  'Tout installer': 'Install everything', 'Réessayer': 'Try again', 'Prisme est prêt : décris une image.': 'Prisme is ready: describe an image.',
   'Installer le moteur': 'Install the engine', 'Télécharger les modèles': 'Download the models', 'Choisir les modèles': 'Choose models',
   'Ouvrir le dossier models': 'Open the models folder', 'Moteur d\'images non installé': 'Image engine not installed',
   'Modèle de dessin': 'Drawing model', 'Encodeur de texte': 'Text encoder', 'Modèle de texte': 'Text model', 'Vision': 'Vision', 'VAE': 'VAE',
@@ -224,6 +225,7 @@ const MOTIFS_EN = [
   [/^Créer (\d+) images$/, 'Create $1 images'], [/^(\d+) images créées en (\d+) s$/, '$1 images created in $2 s'],
   [/^Image créée en (\d+) s$/, 'Image created in $1 s'], [/^Prisme (.+) est disponible\.$/, 'Prisme $1 is available.'], [/^Prisme est à jour \(v(.+)\)\.$/, 'Prisme is up to date (v$1).'],
   [/^(.+) libres sur le disque$/, '$1 free on disk'],
+  [/^Tout installer \((.+)\)$/, 'Install everything ($1)'], [/^Installation : (.+) sur (.+)$/, 'Installing: $1 of $2'],
   [/^Installer le moteur \((.+)\)$/, 'Install the engine ($1)'], [/^Installation de (.+)…$/, 'Installing $1…'],
   [/^Téléchargement de (.+) : (.+) sur (.+)$/, 'Downloading $1: $2 of $3'],
   [/^Téléchargé une seule fois depuis la version officielle de (.+) \((.+)\)\.$/, 'Downloaded once from the official release of $1 ($2).'],
@@ -239,6 +241,7 @@ const MOTIFS_EN = [
   [/^(.+) : aucun fichier choisi dans les Réglages$/, (m, nom) => `${traduire(nom)}: no file chosen in Settings`],
   [/^(.+) : fichier introuvable \((.+)\)$/, (m, nom, f) => `${traduire(nom)}: file not found (${f})`],
   [/^Bibliothèques système manquantes : (.+)$/, 'Missing system libraries: $1'],
+  [/^Pas assez de place sur le disque : il manque ([\d.]+) Go\.$/, 'Not enough disk space: $1 GB missing.'],
   [/^Pas assez de place sur le disque : il faut ([\d.]+) Go libres\.$/, 'Not enough disk space: $1 GB free needed.'],
   [/^Modèle introuvable dans le dossier models : (.+)\. Vérifie les réglages\.$/, 'Model not found in the models folder: $1. Check the settings.'],
   [/^Modèle de langage introuvable : (.+)$/, 'Language model not found: $1'], [/^Nom de LoRA invalide : (.+)$/, 'Invalid LoRA name: $1'],
@@ -913,11 +916,14 @@ textarea.champ.consigne { min-height: 0; height: 92px; font-size: 13px; resize: 
         <p>Il reste à installer le moteur d'images et à choisir tes modèles :</p>
         <ul id="liste-problemes"></ul>
         <div class="boutons">
-          <button class="bouton-primaire" id="config-installer" hidden>Installer le moteur</button>
-          <button class="bouton-primaire" id="config-telecharger" hidden>Télécharger les modèles</button>
+          <button class="bouton-primaire" id="config-tout" hidden>Tout installer</button>
+          <button class="bouton-secondaire" id="config-installer" hidden>Installer le moteur</button>
+          <button class="bouton-secondaire" id="config-telecharger" hidden>Télécharger les modèles</button>
           <button class="bouton-secondaire" id="config-reglages">Choisir les modèles</button>
           <button class="bouton-secondaire" id="config-dossier">Ouvrir le dossier models</button>
         </div>
+        <div class="barre-installation" hidden><span id="tout-barre"></span></div>
+        <p class="installation-detail" id="tout-texte"></p>
         <div class="barre-installation" hidden><span id="installation-image-barre"></span></div>
         <p class="installation-detail" id="installation-image-texte"></p>
       </div>
@@ -1845,6 +1851,33 @@ function majProblemes(liste, local) {
   majScene();
 }
 $('#config-reglages').addEventListener('click', () => $('#ouvrir-reglages').click());
+
+// Premier lancement : un bouton installe les moteurs et les modeles de la machine (Linux, ou --web)
+let minuteurTout = null, toutEnCours = false;
+async function majToutInstaller() {
+  clearTimeout(minuteurTout);
+  if (!etat.local) return;
+  let i;
+  try { i = await api('/api/installation'); } catch { if (toutEnCours) minuteurTout = setTimeout(majToutInstaller, 2000); return; }
+  const fini = toutEnCours && !i.en_cours, barre = $('#tout-barre');
+  toutEnCours = i.en_cours;
+  $('#config-tout').hidden = !i.premier || i.en_cours;
+  $('#config-tout').textContent = i.erreur ? 'Réessayer' : `Tout installer (${taille(Math.max(0, i.total - i.fait))})`;
+  barre.parentElement.hidden = !i.en_cours;
+  barre.style.width = Math.round(i.fait / Math.max(1, i.total) * 100) + '%';
+  $('#tout-texte').textContent = i.en_cours ? `Installation : ${taille(i.fait)} sur ${taille(i.total)}` : i.erreur || '';
+  if (fini) {
+    if (i.pret) note('Prisme est prêt : décris une image.');
+    api('/api/etat').then(e => { majMoteurs(e.moteurs); majProblemes(e.problemes, e.local); majAmelioration(e.amelioration); }).catch(() => {});
+  }
+  if (i.en_cours) minuteurTout = setTimeout(majToutInstaller, 1000);
+}
+$('#config-tout').addEventListener('click', async () => {
+  $('#config-tout').disabled = true;
+  try { await api('/api/tout-installer', {}); } catch (err) { note(err.message, 'erreur'); }
+  $('#config-tout').disabled = false;
+  majToutInstaller();
+});
 $('#config-dossier').addEventListener('click', () => api('/api/dossier-modeles', {}).catch(err => note(err.message, 'erreur')));
 
 // ---------- Modeles conseilles ----------
@@ -2760,6 +2793,7 @@ function finChargement() {
     majVersion(e.mise_a_jour);
     majEchecMaj(e.maj_echec);
     if (e.local) {
+      majToutInstaller();
       majModeles();
       majConsentements(e.consentements);
       setTimeout(() => api('/api/etat').then(x => majVersion(x.mise_a_jour)).catch(() => {}), 10000);

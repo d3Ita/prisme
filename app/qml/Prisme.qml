@@ -106,7 +106,7 @@ ApplicationWindow {
     readonly property var installationMaj: maj ? maj.installation : null
     readonly property bool majEnCours: !!installationMaj && ["telechargement", "installation", "redemarrage"].indexOf(installationMaj.phase) >= 0
     readonly property bool bandeauMaj: !!etat.maj_echec || (!!maj && (maj.version !== preferences.majMasquee || majEnCours))
-    readonly property bool bandeauClaude: !!claude && (claude.desktop || claude.code) && !bandeauMaj && !preferences.claudeMasque
+    readonly property bool bandeauClaude: !!claude && (claude.desktop || claude.code) && !bandeauMaj && !bienvenue.aMontrer && !preferences.claudeMasque
         && (!((!claude.desktop || claude.desktop_connecte) && (!claude.code || claude.code_connecte)) || claude.desktop_a_mettre_a_jour)
     property string erreurMajVue: ""
 
@@ -352,6 +352,8 @@ ApplicationWindow {
         chargerImages(true)
         chargerLoras()
         chargerPersonnages()
+        // Premier lancement, ou installation que Prisme vient de reprendre depuis son nouveau dossier
+        bienvenue.lire(function (i) { if (i.premier || i.lancee) bienvenue.open() })
         api("/api/claude", undefined, function (c) { claude = c }, function () {})
     }
 
@@ -514,7 +516,7 @@ ApplicationWindow {
             radius: 12
             color: c.surface
             border.color: c.bordure
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modeles.open() }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: bienvenue.aMontrer ? bienvenue.open() : modeles.open() }
             Text {
                 id: probleme
                 anchors.fill: parent
@@ -522,8 +524,11 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: c.texte
                 font.pixelSize: 13
-                text: tx("Prisme n'est pas encore prêt : ", "Prisme is not ready yet: ") + (etat.problemes || []).join(" · ")
-                      + tx(". Clique ici pour ouvrir les modèles.", ". Click here to open the models.")
+                text: bienvenue.enCours ? tx("Installation en cours : ", "Installing: ") + Math.floor(bienvenue.part * 100) + " %"
+                                          + tx(". Clique ici pour voir le détail.", ". Click here for details.")
+                      : bienvenue.aMontrer ? tx("Prisme n'est pas encore installé. Clique ici pour tout installer.", "Prisme is not set up yet. Click here to install everything.")
+                      : tx("Prisme n'est pas encore prêt : ", "Prisme is not ready yet: ") + (etat.problemes || []).join(" · ")
+                        + tx(". Clique ici pour ouvrir les modèles.", ". Click here to open the models.")
             }
         }
 
@@ -1211,6 +1216,7 @@ ApplicationWindow {
 
     // --- Fenetres des modeles et des reglages
     FenetreModeles { id: modeles; objectName: "modeles"; onChangement: lireEtat() }
+    FenetreBienvenue { id: bienvenue; objectName: "bienvenue"; onOuvrirModeles: modeles.open(); onChangement: lireEtat() }
     FenetreReglages {
         id: reglages
         objectName: "reglages"

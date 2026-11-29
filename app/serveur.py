@@ -35,11 +35,12 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from http.cookies import SimpleCookie
 
 import agrandir
+import installation
 import personnages
 import planches
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-VERSION = '2.4.2'
+VERSION = '2.5.0'
 # PRISME_PORT change le port, par exemple pour lancer une version de travail a cote de Prisme
 PORT = int(os.environ.get('PRISME_PORT') or 7861)
 # Dans l'exe, les fichiers de l'interface sont extraits a part ; les donnees restent a cote de l'exe
@@ -346,6 +347,9 @@ if os.environ.get('PRISME_RACINE'):
 elif EXE and MAC:
     # Une application Mac ne doit pas ecrire dans son propre paquet : les donnees vont dans ~/Prisme
     RACINE = Path.home() / 'Prisme'
+elif EXE and WINDOWS:
+    # A cote de Prisme.exe, sauf s'il est encore dans Telechargements ou sur le Bureau : dans le dossier Prisme de l'utilisateur
+    RACINE = installation.dossier_des_donnees(sys.executable)
 else:
     RACINE = Path(sys.executable).resolve().parent if EXE else Path(__file__).resolve().parent.parent
 RACINE.mkdir(parents=True, exist_ok=True)
@@ -1185,6 +1189,16 @@ def etat_moteurs():
                 for nom, m in MOTEURS.items()}
 
 
+def commencer_moteur(nom):
+    """Note qu'un moteur s'installe ; faux si son installation est deja en cours."""
+    with verrou_installations:
+        if installations.get(nom, {}).get('phase') in ('telechargement', 'extraction'):
+            return False
+        installations[nom] = {'phase': 'telechargement', 'fait': 0,
+                              'total': sum(a['taille'] for a in MOTEURS[nom]['archives']), 'erreur': None}
+    return True
+
+
 # Modeles conseilles, telechargeables depuis Prisme : modeles officiels et generalistes, verifies par empreinte.
 # Le catalogue (fichiers et profils par machine) est dans app/modeles.json
 CATALOGUE = json.loads((RESSOURCES / 'modeles.json').read_text(encoding='utf-8'))
@@ -1871,6 +1885,175 @@ def etat_modeles_conseilles():
     return {'modeles': modeles, 'autres': autres, 'libre': shutil.disk_usage(MODELES).free, 'machine': machine, 'moteurs': etat_moteurs(),
             'profils': profils['profils'], 'suggestion': profils['suggestion'], 'conseille': profils['conseille'],
             'configuration': configuration, 'profil_actif': profil_actif}
+
+
+# --- Installation en un clic : moteurs et modeles du profil choisi, dans le bon ordre. Les modeles se telechargent pendant
+# l'installation des moteurs ; le moteur de texte attend le moteur d'images, dont il reprend des fichiers sous Windows
+MARGE_DISQUE = 1024 ** 3
+# Profil de l'installation lancee ('' : les moteurs seulement) et son fil, None avant le premier clic
+tout_installer = {'profil': None, 'fil': None}
+verrou_tout_installer = threading.Lock()
+PHASES_ACTIVES = ('attente', 'telechargement', 'verification', 'extraction')
+
+
+def programme_deplacable():
+    """Vrai si Prisme.exe n'a pas encore sa place (Telechargements, Bureau...) : il peut s'installer dans son dossier."""
+    return bool(EXE and WINDOWS and not os.environ.get('PRISME_RACINE') and Path(sys.executable).resolve().parent != RACINE)
+
+
+def modeles_prets(r):
+    return all(r[cle] and (MODELES / r[cle]).is_file() for cle in ('modele_diffusion', 'modele_texte', 'vae'))
+
+
+def trouver_profil(ident):
+    return next((p for p in PROFILS if p['id'] == ident), None)
+
+
+def profil_a_installer():
+    """Profil propose par l'installation en un clic : celui deja lance, aucun si les modeles choisis sont la (une
+    configuration personnelle n'est pas remplacee), sinon celui de la machine."""
+    if tout_installer['profil'] is not None:
+        return tout_installer['profil']
+    return '' if modeles_prets(lire_reglages()) else profil_conseille(profil_machine())
+
+
+def etapes_installation(ident):
+    """Ce que l'installation en un clic telecharge, moteurs d'abord, avec les octets deja recus."""
+    etapes = []
+    for nom in MOTEURS:
+        taille = sum(a['taille'] for a in MOTEURS[nom]['archives'])
+        with verrou_installations:
+            suivi = dict(installations.get(nom) or {})
+        fini = moteur_installe(nom) and suivi.get('phase') not in PHASES_ACTIVES
+        fait = taille if fini else suivi.get('fait', 0) if suivi.get('phase') in PHASES_ACTIVES else 0
+        etapes.append({'genre': 'moteur', 'id': nom, 'nom': MOTEURS[nom]['nom'], 'taille': taille, 'fait': min(fait, taille),
+                       'phase': suivi.get('phase'), 'erreur': suivi.get('erreur') if not fini else None, 'fini': fini})
+    profil = trouver_profil(ident)
+    for identifiant in profil['modeles'] if profil else []:
+        m = MODELES_PAR_ID[identifiant]
+        with verrou_modeles:
+            suivi = dict(telechargements_modeles.get(identifiant) or {})
+        fini = (MODELES / m['fichier']).is_file()
+        partiel = MODELES / (m['fichier'] + '.partiel')
+        if fini:
+            fait = m['taille']
+        elif suivi.get('phase') in ('telechargement', 'verification'):
+            fait = suivi.get('fait', 0)
+        else:
+            fait = partiel.stat().st_size if partiel.is_file() else 0
+        etapes.append({'genre': 'modele', 'id': identifiant, 'nom': m['nom'], 'taille': m['taille'], 'fait': min(fait, m['taille']),
+                       'phase': suivi.get('phase'), 'erreur': suivi.get('erreur') if not fini else None, 'fini': fini})
+    return etapes
+
+
+def licence_a_accepter(ident):
+    profil = trouver_profil(ident)
+    return bool(profil) and any(not MODELES_PAR_ID[i]['licence']['commercial'] and not (MODELES / MODELES_PAR_ID[i]['fichier']).is_file()
+                                for i in profil['modeles'])
+
+
+def etat_installation(ident=None):
+    """Avancement de l'installation en un clic, pour l'ecran de bienvenue ; ident montre un autre profil avant le clic."""
+    r = lire_reglages()
+    ident = profil_a_installer() if ident is None else ident
+    etapes = etapes_installation(ident)
+    fil = tout_installer['fil']
+    en_cours = bool(fil and fil.is_alive()) or any(e['phase'] in PHASES_ACTIVES for e in etapes)
+    problemes = problemes_configuration(r)
+    # Le moteur de texte ne sert qu'a Ameliorer : son echec n'empeche pas de creer des images
+    erreurs = [e['erreur'] for e in etapes if e['erreur'] and (e['genre'], e['id']) != ('moteur', 'texte')]
+    MODELES.mkdir(parents=True, exist_ok=True)
+    deplacable = programme_deplacable()
+    return {'a_installer': not SD_CLI.is_file() or not modeles_prets(r), 'premier': not SD_CLI.is_file() or not r['modele_diffusion'],
+            'pret': not problemes and not en_cours, 'problemes': problemes, 'en_cours': en_cours,
+            'lancee': tout_installer['profil'] is not None, 'erreur': erreurs[0] if erreurs else None,
+            'profil': ident, 'conseille': profil_conseille(profil_machine()), 'machine': profil_machine(),
+            # L'ecran de bienvenue ne propose que les modeles libres ; les autres restent dans la fenetre des modeles
+            'profils': [{k: p[k] for k in ('id', 'nom', 'materiel', 'cible', 'categorie', 'vitesse', 'taille_totale')}
+                        for p in PROFILS if not p['licence_a_accepter']],
+            'licence': licence_a_accepter(ident), 'etapes': etapes,
+            'total': sum(e['taille'] for e in etapes), 'fait': sum(e['fait'] for e in etapes),
+            'libre': shutil.disk_usage(MODELES).free, 'deplacable': deplacable, 'raccourcis': bool(EXE and WINDOWS),
+            'dossier': str(installation.dossier_conseille() if deplacable else RACINE)}
+
+
+def installer_moteurs():
+    """Installe les moteurs qui manquent, l'un apres l'autre."""
+    for nom in MOTEURS:
+        if not moteur_installe(nom) and commencer_moteur(nom):
+            installer_moteur(nom)
+        # Installation deja lancee depuis la fenetre des modeles : on attend qu'elle finisse
+        while installations.get(nom, {}).get('phase') in ('telechargement', 'extraction'):
+            time.sleep(0.5)
+
+
+def place_manquante(ident, dossier):
+    """Octets qui manquent sur le disque de ce dossier pour tout installer (0 si la place suffit)."""
+    dossier = Path(dossier)
+    while not dossier.exists() and dossier != dossier.parent:
+        dossier = dossier.parent
+    # L'archive d'un moteur et son contenu sont un moment ensemble sur le disque : elle compte deux fois
+    besoin = sum((e['taille'] - e['fait']) * (2 if e['genre'] == 'moteur' else 1) for e in etapes_installation(ident))
+    return max(0, besoin + MARGE_DISQUE - shutil.disk_usage(dossier).free) if besoin else 0
+
+
+def verifier_place(ident, dossier):
+    manque = place_manquante(ident, dossier)
+    if manque:
+        raise ValueError(f'Pas assez de place sur le disque : il manque {manque / 1e9:.1f} Go.')
+
+
+def lancer_tout_installer(ident, licence=False):
+    """Commence (ou reprend) l'installation en un clic. Leve ValueError si ce profil ne convient pas."""
+    profil = trouver_profil(ident)
+    if ident and not profil:
+        raise ValueError('Profil inconnu.')
+    if licence_a_accepter(ident) and not licence:
+        raise ValueError('Accepte d\'abord la licence de ce profil.')
+    verifier_place(ident, RACINE)
+    with verrou_tout_installer:
+        tout_installer['profil'] = ident
+        for identifiant in profil['modeles'] if profil else []:
+            demander_modele(identifiant)
+        if not (tout_installer['fil'] and tout_installer['fil'].is_alive()):
+            tout_installer['fil'] = threading.Thread(target=installer_moteurs, daemon=True)
+            tout_installer['fil'].start()
+
+
+def installer_ailleurs(dossier, ident, raccourcis):
+    """Copie Prisme.exe dans son dossier, cree les raccourcis, lance la copie (elle continue l'installation) et s'arrete."""
+    if ident and not trouver_profil(ident):
+        raise ValueError('Profil inconnu.')
+    if licence_a_accepter(ident):
+        raise ValueError('Installe d\'abord Prisme avec un autre profil, puis choisis celui-ci dans la fenêtre des modèles.')
+    with verrou:
+        occupe = etat.get('occupe')
+    if occupe or telechargement_en_cours():
+        raise ValueError('Attends la fin de la création ou du téléchargement en cours.')
+    dossier = installation.dossier_choisi(dossier)
+    verifier_place(ident, dossier)
+    programme = installation.copier_programme(sys.executable, dossier)
+    installation.noter_dossier(dossier)
+    if raccourcis:
+        installation.creer_raccourcis(programme)
+    # Sans cela, la copie heriterait des variables internes de l'exe actuel et se croirait son sous-processus
+    environnement = {k: v for k, v in os.environ.items() if not k.startswith(('_PYI_', '_MEIPASS'))}
+    environnement['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+    commande = [str(programme), '--apres', str(os.getpid()), '--tout-installer', ident or '-']
+    try:
+        # Hors du groupe de processus de celui-ci, pour lui survivre
+        subprocess.Popen(commande, env=environnement, cwd=str(dossier),
+                         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+    except OSError:
+        subprocess.Popen(commande, env=environnement, cwd=str(dossier), creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    journal.info('installation dans %s, raccourcis %s', dossier, 'oui' if raccourcis else 'non')
+    threading.Timer(1.0, arreter).start()
+    return dossier
+
+
+def option(nom):
+    """Valeur d'une option de la ligne de commande (--apres 123), ou None."""
+    return sys.argv[sys.argv.index(nom) + 1] if nom in sys.argv[:-1] else None
 
 
 # Avis de nouvelle version : le numero de la derniere version publiee sur GitHub, lu une fois au lancement
@@ -2999,6 +3182,11 @@ class Gestionnaire(BaseHTTPRequestHandler):
             if not demande:
                 return self.envoyer(404, {'erreur': 'Demande inconnue.'})
             self.envoyer(200, {'etat': demande['etat'], 'telechargements': demande['telechargements']})
+        elif chemin == '/api/installation':
+            if not self.est_local():
+                return self.envoyer(403, {'erreur': 'Disponible seulement sur le PC.'})
+            profil = parse_qs(url.query).get('profil', [''])[0]
+            self.envoyer(200, etat_installation(profil if trouver_profil(profil) else None))
         elif chemin == '/api/claude':
             if not self.est_local():
                 return self.envoyer(403, {'erreur': 'Disponible seulement sur le PC.'})
@@ -3460,13 +3648,29 @@ class Gestionnaire(BaseHTTPRequestHandler):
             nom = str(self.lire_json().get('moteur') or '')
             if nom not in MOTEURS:
                 return self.envoyer(400, {'erreur': 'Moteur inconnu.'})
-            with verrou_installations:
-                if installations.get(nom, {}).get('phase') in ('telechargement', 'extraction'):
-                    return self.envoyer(409, {'erreur': 'Installation déjà en cours.'})
-                installations[nom] = {'phase': 'telechargement', 'fait': 0,
-                                      'total': sum(a['taille'] for a in MOTEURS[nom]['archives']), 'erreur': None}
+            if not commencer_moteur(nom):
+                return self.envoyer(409, {'erreur': 'Installation déjà en cours.'})
             threading.Thread(target=installer_moteur, args=(nom,), daemon=True).start()
             self.envoyer(200, {})
+
+        elif chemin == '/api/tout-installer':
+            # Seulement depuis la fenetre de Prisme : Claude a ses propres outils (download_profile, install_engine)
+            if not self.est_local() or self.vient_du_mcp():
+                return self.envoyer(403, {'erreur': 'Disponible seulement dans la fenêtre de Prisme sur le PC.'})
+            donnees = self.lire_json()
+            ident = donnees.get('profil')
+            ident = profil_a_installer() if ident is None else str(ident)
+            dossier, raccourcis = donnees.get('dossier'), donnees.get('raccourcis') is True
+            try:
+                if dossier and programme_deplacable():
+                    cible = installer_ailleurs(str(dossier), ident, raccourcis)
+                    return self.envoyer(200, {'relance': True, 'dossier': str(cible)})
+                lancer_tout_installer(ident, donnees.get('licence_acceptee') is True)
+            except (ValueError, RuntimeError, OSError) as e:
+                return self.envoyer(400, {'erreur': str(e)})
+            if raccourcis and EXE and WINDOWS:
+                threading.Thread(target=installation.creer_raccourcis, args=(Path(sys.executable).resolve(),), daemon=True).start()
+            self.envoyer(200, {'relance': False})
 
         elif chemin == '/api/loras/telecharger':
             if not self.est_local() or self.vient_du_mcp():
@@ -3868,6 +4072,9 @@ def main():
                          creationflags=SANS_CONSOLE, cwd=str(Path(__file__).resolve().parent))
         return
 
+    # Prisme vient de s'installer dans son dossier : celui qui l'a lance finit de s'arreter
+    if (option('--apres') or '').isdigit():
+        installation.attendre_processus(option('--apres'))
     if not prendre_instance():
         return deja_lance()
     ouvrir_journal()
@@ -3896,6 +4103,11 @@ def main():
             FENETRE = 'qt-chargement'
         except ImportError:
             pass  # PySide6 absent : fenetre web
+    if option('--tout-installer'):
+        try:
+            lancer_tout_installer('' if option('--tout-installer') == '-' else option('--tout-installer'))
+        except (ValueError, OSError):
+            journal.exception('installation en un clic')
     fermer_demarrage(1.5 if '--sans-fenetre' not in sys.argv else 0)
     threading.Thread(target=surveiller, daemon=True).start()
     if lire_reglages()['verifier_mises_a_jour'] and not os.environ.get('PRISME_RACINE'):

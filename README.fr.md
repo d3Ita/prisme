@@ -130,12 +130,13 @@ Les autres cartes n'ont pas encore été mesurées. Pour se repérer : avec 8 Go
 
 ## Installation
 
-![Démarrer en 4 étapes : télécharger, installer le moteur, choisir sa machine, décrire l'image](docs/schemas/demarrage-fr.svg)
+![Démarrer en 4 étapes : télécharger, ouvrir Prisme, tout installer, décrire l'image](docs/schemas/demarrage-fr.svg)
 
 1. Télécharge le fichier de ton système depuis le [site](https://d3ita.github.io/prisme/#download) ou la page des versions ([Releases](../../releases)), ou construis-le (voir plus bas). Le site garde une copie de la dernière version, qui marche même quand les liens de téléchargement de GitHub sont en panne (empreintes dans [SHA256SUMS.txt](https://d3ita.github.io/prisme/telechargements/SHA256SUMS.txt)).
-2. Lance Prisme, puis clique sur **Installer le moteur** : Prisme télécharge stable-diffusion.cpp une seule fois (environ 925 Mo sous Windows avec une carte NVIDIA, moins de 40 Mo sinon). Sans pilote NVIDIA, Prisme choisit la version Vulkan ; la variable `PRISME_ACCELERATION=cuda` ou `vulkan` force le choix.
-3. Clique sur **Télécharger les modèles**, puis **Tout télécharger** pour récupérer les [modèles de ta machine](#choisir-ses-modèles-selon-sa-machine) et le moteur de texte utilisé par **Améliorer** (5 à 13 Go selon le profil). Prisme les choisit tout seul dans les réglages.
-4. Pour utiliser tes propres modèles, place-les dans un dossier `models` (et tes LoRA dans `models/loras`) : à côté du programme sous Windows et Linux, dans `~/Prisme/models` sous macOS. Clique ensuite sur **Choisir les modèles** et sélectionne un fichier pour chaque rôle.
+2. Ouvre Prisme et clique sur **Tout installer**. Prisme lit ton ordinateur, choisit les [modèles de ta machine](#choisir-ses-modèles-selon-sa-machine) et les installe avec le moteur de ta carte graphique et le moteur de texte utilisé par **Améliorer** : 6 à 14 Go en tout, avec une seule barre d'avancement, et un téléchargement de modèle interrompu reprend. Sous Windows, ouvert depuis Téléchargements ou le Bureau, il se copie aussi dans un dossier à lui (`Prisme` dans ton dossier personnel, ou celui que tu choisis) et peut ajouter des raccourcis au menu Démarrer et au Bureau.
+3. Décris une image et appuie sur Entrée.
+
+Pour choisir chaque élément toi-même, clique sur **Choisir moi-même** dans l'écran de bienvenue. Pour utiliser tes propres modèles, place-les dans un dossier `models` (et tes LoRA dans `models/loras`) : à côté du programme sous Windows et Linux, dans `~/Prisme/models` sous macOS, puis choisis un fichier pour chaque rôle dans **Ta configuration**. Sans pilote NVIDIA, Prisme choisit le moteur Vulkan ; la variable `PRISME_ACCELERATION=cuda` ou `vulkan` force le choix. Dans un dossier à lui, `Prisme.exe` reste portable : tout est rangé à côté.
 
 Les moteurs sont téléchargés depuis les versions officielles de [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) et de [llama.cpp](https://github.com/ggml-org/llama.cpp) sur GitHub. Prisme vérifie l'empreinte SHA-256 de chaque fichier avant de l'installer, et refuse tout fichier différent de la version testée. Ensuite, le dossier ressemble à ceci :
 

@@ -151,6 +151,26 @@ def main(dossier):
     capturer('9-demande-telephone', 'clair', preparer=demande_acces)
     capturer('10-accord-claude', 'sombre', preparer=accord_claude)
     capturer('11-nouvelle-version', 'clair', preparer=nouvelle_version)
+
+    def premier_lancement():
+        # Rien d'installe : l'ecran de bienvenue s'ouvre tout seul (affichage seulement, rien n'est telecharge)
+        for fichier in [*(RACINE / 'sd').iterdir(), *(RACINE / 'models').glob('*.*'), RACINE / 'app' / 'reglages.json']:
+            fichier.unlink()
+
+    def installation_en_cours():
+        serveur.tout_installer['profil'] = serveur.profil_conseille(serveur.profil_machine())
+        for nom, moteur in serveur.MOTEURS.items():
+            taille = sum(a['taille'] for a in moteur['archives'])
+            serveur.installations[nom] = {'phase': 'extraction' if nom == 'image' else 'attente', 'total': taille, 'erreur': None,
+                                          'fait': taille if nom == 'image' else 0}
+        for i, ident in enumerate(serveur.trouver_profil(serveur.tout_installer['profil'])['modeles']):
+            taille = serveur.MODELES_PAR_ID[ident]['taille']
+            serveur.telechargements_modeles[ident] = {'phase': 'attente' if i else 'telechargement', 'fait': 0 if i else taille * 2 // 5,
+                                                      'total': taille, 'erreur': None}
+
+    capturer('12-bienvenue', 'clair', preparer=premier_lancement)
+    capturer('13-bienvenue-sombre', 'sombre')
+    capturer('14-installation', 'clair', preparer=installation_en_cours)
     http.shutdown()
     # Une erreur QML (liaison cassee avec de vraies donnees) fait echouer la CI
     for e in erreurs:

@@ -139,12 +139,13 @@ Other cards have not been measured yet. As a guide: with 8 GB of video memory, p
 
 ## Quick start
 
-![Get started in 4 steps: download, install the engine, pick your machine, describe the image](docs/schemas/demarrage-en.svg)
+![Get started in 4 steps: download, open Prisme, install everything, describe the image](docs/schemas/demarrage-en.svg)
 
 1. Download the file for your system from the [website](https://d3ita.github.io/prisme/#download) or the [Releases](../../releases) page. The website keeps a copy of the latest release, which still works when GitHub's download links are down (checksums in [SHA256SUMS.txt](https://d3ita.github.io/prisme/telechargements/SHA256SUMS.txt)).
-2. Start Prisme and click **Install the engine** (Installer le moteur): Prisme downloads stable-diffusion.cpp once (about 925 MB on Windows with an NVIDIA card, under 40 MB otherwise). Without the NVIDIA driver, Prisme picks the Vulkan version; set `PRISME_ACCELERATION=cuda` or `vulkan` to force a choice.
-3. Click **Download the models** (Télécharger les modèles), then **Download all** (Tout télécharger) to get the [models for your machine](#choosing-models-for-your-machine) and the text engine used by **Enhance** (5 to 13 GB depending on the profile). Prisme selects them in the settings by itself.
-4. To use your own models instead, put them in a `models` folder (LoRA go in `models/loras`): next to the program on Windows and Linux, in `~/Prisme/models` on macOS. Then click **Choose models** (Choisir les modèles) and pick a file for each role.
+2. Open Prisme and click **Install everything**. Prisme reads your computer, picks the [models for your machine](#choosing-models-for-your-machine) and installs them with the engine for your graphics card and the text engine used by **Improve**: 6 to 14 GB in all, with one progress bar, and an interrupted model download resumes. On Windows, opened from Downloads or the desktop, it also copies itself to its own folder (`Prisme` in your user folder, or the one you choose) and can add Start menu and desktop shortcuts.
+3. Describe an image and press Enter.
+
+To choose each piece yourself, click **Choose myself** on the welcome screen. To use your own models, put them in a `models` folder (LoRA go in `models/loras`): next to the program on Windows and Linux, in `~/Prisme/models` on macOS, then pick a file for each role in **Your setup**. Without the NVIDIA driver, Prisme picks the Vulkan engine; set `PRISME_ACCELERATION=cuda` or `vulkan` to force a choice. In a folder of its own, `Prisme.exe` stays portable: everything is kept next to it.
 
 ```
 Prisme.exe    (prisme on Linux, Prisme.app on macOS)

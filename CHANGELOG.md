@@ -4,6 +4,8 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-29
+
 ### Added
 
 - **One-click setup**: on first launch, a welcome screen reads your computer and **Install everything** gets the engine for your graphics card, the models for your machine and the text engine, in the right order, with one progress bar, the speed and the time left. Free disk space is checked first, an interrupted model download resumes, and **Try again** continues after an error. Models you chose yourself are kept. The web window (Linux) has the same button (`/api/installation`, `/api/tout-installer`).
@@ -375,7 +377,8 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 - First version: create and edit images locally with stable-diffusion.cpp, history, settings, LoRA and phone access.
 
-[Unreleased]: https://github.com/d3Ita/prisme/compare/v2.4.2...HEAD
+[Unreleased]: https://github.com/d3Ita/prisme/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/d3Ita/prisme/releases/tag/v2.5.0
 [2.4.2]: https://github.com/d3Ita/prisme/releases/tag/v2.4.2
 [2.4.1]: https://github.com/d3Ita/prisme/releases/tag/v2.4.1
 [2.4.0]: https://github.com/d3Ita/prisme/releases/tag/v2.4.0

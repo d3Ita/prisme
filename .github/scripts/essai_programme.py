@@ -2,6 +2,7 @@
 Sous Windows et Mac, le relance avec sa fenetre Qt (sans ecran) et verifie qu'elle se charge, et le temps qu'il met."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -70,3 +71,49 @@ if not sys.platform.startswith('linux'):
         urllib.request.urlopen(demande, timeout=5).close()
         processus.wait(timeout=30)
         print('arret propre, code', processus.returncode)
+
+if sys.platform == 'win32':
+    # Installation en un clic depuis Telechargements, comme un nouvel utilisateur : Prisme se copie dans son dossier, cree
+    # ses raccourcis, se relance et installe les moteurs (profil vide : pas de modeles, plusieurs Go)
+    telechargements, dossier = Path.home() / 'Downloads' / 'Prisme.exe', Path.home() / 'PrismeEssai'
+    telechargements.parent.mkdir(exist_ok=True)
+    avant = set(telechargements.parent.iterdir())
+    shutil.copy2(programme, telechargements)
+    environnement = {k: v for k, v in os.environ.items() if k != 'PRISME_RACINE'} | {'QT_QPA_PLATFORM': 'offscreen'}
+
+    def lire_installation():
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:7861/api/installation', timeout=5) as reponse:
+                return json.load(reponse)
+        except OSError:
+            return None
+
+    subprocess.Popen([str(telechargements)], env=environnement)
+    infos = None
+    for _ in range(60):
+        infos = lire_installation()
+        if infos:
+            break
+        time.sleep(1)
+    assert infos and infos['deplacable'] and infos['premier'], infos
+    corps = json.dumps({'profil': '', 'dossier': str(dossier), 'raccourcis': True}).encode()
+    demande = urllib.request.Request('http://127.0.0.1:7861/api/tout-installer', data=corps, method='POST',
+                                     headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(demande, timeout=180) as reponse:
+        assert json.load(reponse)['relance']
+    infos = None
+    for _ in range(300):
+        time.sleep(1)
+        infos = lire_installation()
+        if infos and not infos['deplacable'] and infos['lancee'] and not infos['en_cours']:
+            break
+    assert infos and Path(infos['dossier']) == dossier, infos
+    assert all(e['fini'] for e in infos['etapes']), infos['etapes']
+    assert (dossier / 'Prisme.exe').is_file() and (dossier / 'sd' / 'sd-cli.exe').is_file()
+    assert set(telechargements.parent.iterdir()) == avant | {telechargements}, 'Des fichiers ont ete semes dans Telechargements'
+    menu = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs/Prisme.lnk'
+    assert menu.is_file(), 'Raccourci du menu Demarrer absent'
+    demande = urllib.request.Request('http://127.0.0.1:7861/api/quitter', data=b'{}', method='POST',
+                                     headers={'Content-Type': 'application/json'})
+    urllib.request.urlopen(demande, timeout=5).close()
+    print('installation depuis Telechargements : dossier, raccourcis et moteurs en place')

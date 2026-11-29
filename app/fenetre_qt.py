@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QIODevice, QObject, QPoint, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QBuffer, QDir, QIODevice, QObject, QPoint, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QImage, QPainter
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PySide6.QtQml import QQmlApplicationEngine
@@ -62,6 +62,11 @@ class Fichiers(QObject):
     @Slot(result='QVariant')
     def collerImage(self):
         return image_de_depart(QGuiApplication.clipboard().image(), 'Image collée')
+
+    @Slot(str, result=str)
+    def cheminLocal(self, adresse):
+        """Chemin d'un dossier choisi (file:///C:/...), ecrit comme sur ce systeme."""
+        return QDir.toNativeSeparators(QUrl(adresse).toLocalFile() or adresse)
 
     @Slot(str)
     def copier(self, texte):

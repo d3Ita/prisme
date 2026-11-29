@@ -210,7 +210,7 @@ Le profil **Carte de 12 Go** est testé : création en 8 à 10 s et modification
 
 | Option | Ce que c'est | Téléchargement | Licence |
 |---|---|---|---|
-| Z-Image Turbo | Un autre style d'image, création seulement (pas de modification) | 6,7 Go | Apache-2.0 |
+| Z-Image Turbo | Un autre style d'image, création seulement pour l'instant (pas de modification, pas de personnages) | 6,7 Go | Apache-2.0 |
 | Qwen-Image · 8 Go, 12 Go, 16 Go | Qwen-Image 2.1 Turbo : très bonne qualité, testé (25 à 50 s par image sur une RTX 4070 SUPER) | 10,7, 14,7 ou 18,1 Go | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE) : recherche ou évaluation uniquement, pas d'usage commercial des modèles ni des images |
 
 Avant de télécharger un profil Qwen-Image, Prisme te demande d'accepter sa licence ; sans cela, le serveur refuse le téléchargement. Le catalogue, avec le lien, la taille, l'empreinte SHA-256 et la licence de chaque fichier, est dans [`app/modeles.json`](app/modeles.json).

@@ -212,7 +212,7 @@ The **12 GB card** profile is tested: creation in 8 to 10 s and edit in 10 to 12
 
 | Option | What it is | Download | License |
 |---|---|---|---|
-| Z-Image Turbo | Another image style, creation only (no editing) | 6.7 GB | Apache-2.0 |
+| Z-Image Turbo | Another image style, creation only for now (no editing, no characters) | 6.7 GB | Apache-2.0 |
 | Qwen-Image · 8 GB, 12 GB, 16 GB | Qwen-Image 2.1 Turbo: very good quality, tested (25 to 50 s per image on an RTX 4070 SUPER) | 10.7, 14.7 or 18.1 GB | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE): research or evaluation only, no commercial use of the models or the images |
 
 Before downloading a Qwen-Image profile, Prisme asks you to accept its license; the server refuses the download otherwise. The catalog, with every file's link, size, SHA-256 and license, is in [`app/modeles.json`](app/modeles.json).

@@ -4,6 +4,10 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- Z-Image Turbo's description says clearly that it only creates images for now: no editing, no characters, and which profiles to pick for that (FLUX.2 klein or Qwen-Image).
+
 ## [2.5.0] - 2026-11-29
 
 ### Added

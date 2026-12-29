@@ -34,6 +34,8 @@ QtObject {
     // Message court a afficher par la fenetre principale
     signal message(string texte, bool erreur)
 
+    // Envoyee au serveur avec chaque requete : il repond avec ses messages dans cette langue
+    readonly property string codeLangue: francais ? "fr" : "en"
     function tx(fr, en) { return francais ? fr : en }
     function enLangue(o) { return o ? (francais ? o.fr : o.en) : "" }
     function note(texte, erreur) { message(texte, !!erreur) }
@@ -74,7 +76,7 @@ QtObject {
         if (reseau) {
             numero++
             attentes[numero] = [reussite, echec]
-            reseau.envoyer(numero, corps === undefined ? "GET" : "POST", adresse + chemin, corps === undefined ? "" : JSON.stringify(corps))
+            reseau.envoyer(numero, corps === undefined ? "GET" : "POST", adresse + chemin, corps === undefined ? "" : JSON.stringify(corps), codeLangue)
             return
         }
         // Sans Python (outils de developpement) : XMLHttpRequest, qui perd le message de certaines erreurs
@@ -84,6 +86,7 @@ QtObject {
                 traiter(requete.status, requete.responseText, reussite, echec)
         }
         requete.open(corps === undefined ? "GET" : "POST", adresse + chemin)
+        requete.setRequestHeader("X-Prisme-Langue", codeLangue)
         if (corps === undefined) {
             requete.send()
         } else {

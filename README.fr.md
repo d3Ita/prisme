@@ -351,6 +351,7 @@ python3 app/serveur.py
 | `tests/test_qt.py` | La fenêtre de bureau se charge sans erreur, et les images sont lues, copiées et enregistrées (lancé si PySide6 est installé) |
 | `app/mcp_prisme.py` | Serveur MCP intégré à Prisme (`--mcp`), bibliothèque standard seulement |
 | `app/agrandir.py` | Agrandissement d'une image avec Real-ESRGAN |
+| `app/messages.py` | Version anglaise des messages du serveur |
 | `mcp/` | README du serveur MCP, et lanceur pour développer |
 | `docs/architecture.md` | Schéma et explication de l'architecture |
 | `.github/workflows/` | Tests et construction sur GitHub |

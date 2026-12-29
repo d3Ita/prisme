@@ -6,6 +6,7 @@ et ne fait rien si Node.js n'est pas installe.
 Lancement : py -3 -m unittest tests.test_interface -v
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -29,6 +30,16 @@ class ScriptsDeLaPageTest(unittest.TestCase):
                     fichier.write_text(script, encoding='utf-8')
                     resultat = subprocess.run([NODE, '--check', str(fichier)], capture_output=True, text=True)
                     self.assertEqual(resultat.returncode, 0, resultat.stderr[-800:])
+
+    def test_traductions_en_anglais(self):
+        page = PAGE.read_text(encoding='utf-8')
+        code = page[page.index('const EN = {'):page.index('const ATTRIBUTS_TRADUITS')]
+        attendus = {"llama.cpp n'est pas encore installé.": 'llama.cpp is not installed yet.',
+                    'llama.cpp b12100 installé.': 'llama.cpp b12100 installed.', 'Aucune': 'None'}
+        script = f"const LANGUE = 'en';\n{code}\nconsole.log(JSON.stringify({json.dumps(list(attendus))}.map(traduire)));"
+        resultat = subprocess.run([NODE, '-'], input=script, capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(resultat.returncode, 0, resultat.stderr[-800:])
+        self.assertEqual(json.loads(resultat.stdout), list(attendus.values()))
 
 
 if __name__ == '__main__':

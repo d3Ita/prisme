@@ -11,8 +11,8 @@
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('prisme-theme') || 'auto'; } catch { document.documentElement.dataset.theme = 'auto'; }</script>
 <script>
 // ---------- Langue de l'interface ----------
-// Le francais est la langue d'origine. En anglais, chaque texte affiche (page, messages du serveur, notifications)
-// est traduit au moment ou il apparait ; les zones marquees translate="no" (descriptions ecrites par l'utilisateur) ne le sont jamais.
+// Le francais est la langue d'origine. En anglais, le serveur traduit ses propres messages (app/messages.py), et chaque
+// texte de la page est traduit au moment ou il apparait ; les zones marquees translate="no" (descriptions ecrites par l'utilisateur) ne le sont jamais.
 const LANGUE = (() => {
   let choix = null;
   try { choix = localStorage.getItem('prisme-langue'); } catch {}
@@ -45,9 +45,8 @@ const EN = {
   'Il reste à installer le moteur d\'images et à choisir tes modèles :': 'Install the image engine and choose your models:',
   'Tout installer': 'Install everything', 'Réessayer': 'Try again', 'Prisme est prêt : décris une image.': 'Prisme is ready: describe an image.',
   'Installer le moteur': 'Install the engine', 'Télécharger les modèles': 'Download the models', 'Choisir les modèles': 'Choose models',
-  'Ouvrir le dossier models': 'Open the models folder', 'Moteur d\'images non installé': 'Image engine not installed',
+  'Ouvrir le dossier models': 'Open the models folder',
   'Modèle de dessin': 'Drawing model', 'Encodeur de texte': 'Text encoder', 'Modèle de texte': 'Text model', 'Vision': 'Vision', 'VAE': 'VAE',
-  'Prisme pour Mac nécessite une puce Apple (M1 ou plus récente)': 'Prisme for Mac needs an Apple chip (M1 or later)',
   // Fil
   'Aujourd\'hui': 'Today', 'Hier': 'Yesterday', 'Sans description': 'No description',
   'Aucune image ne correspond à ta recherche.': 'No image matches your search.',
@@ -110,14 +109,14 @@ const EN = {
   'QR code indisponible sans Internet : ouvre le lien ci-dessous sur le téléphone.': 'QR code unavailable offline: open the link below on the phone.',
   'Un appareil veut utiliser Prisme': 'A device wants to use Prisme',
   'Autorise seulement si ce code est celui affiché sur ton appareil.': 'Approve only if this code is the one shown on your device.',
-  'Refuser': 'Refuse', 'Autoriser': 'Approve', 'PC Windows': 'Windows PC', 'Appareil inconnu': 'Unknown device',
+  'Refuser': 'Refuse', 'Autoriser': 'Approve',
   // Reglages
   'Modèles et paramètres utilisés pour les prochaines générations.': 'Models and parameters used for the next creations.',
   'Modèles': 'Models', 'Télécharger': 'Download', 'Actualiser': 'Refresh', 'Ouvrir le dossier': 'Open the folder',
   'Fait l\'image ·': 'Makes the image ·', 'Comprend la description ·': 'Understands the description ·',
   'Comprend la description, sert aussi à Améliorer ·': 'Understands the description, also used by Enhance ·',
   'Lit l\'image de départ ·': 'Reads the starting image ·', 'Produit l\'image finale ·': 'Produces the final image ·', 'Où le trouver': 'Where to get it',
-  'Aucun (modification d\'image désactivée)': 'None (image editing disabled)', 'introuvable': 'not found', 'Désactivée': 'Off',
+  'Aucun (modification d\'image désactivée)': 'None (image editing disabled)', 'introuvable': 'not found', 'Désactivée': 'Off', 'Aucune': 'None',
   'LoRA': 'LoRA', 'Fichier introuvable dans models\\loras': 'File not found in models\\loras',
   'Active un LoRA et règle sa force (1 = normal, 0,5 = moitié).': 'Turn a LoRA on and set its strength (1 = normal, 0.5 = half).',
   'Moteur': 'Engine', 'Intégré : rien d\'autre à installer': 'Built in: nothing else to install', 'Intégré (llama.cpp)': 'Built in (llama.cpp)',
@@ -141,10 +140,6 @@ const EN = {
   'Chercher les nouvelles versions': 'Check for new versions', 'Une fois au lancement, sur GitHub': 'Once at launch, on GitHub',
   'Mise à jour': 'Update', 'Chercher une nouvelle version tout de suite': 'Look for a new version right now', 'Vérifier': 'Check',
   'Vérification…': 'Checking…',
-  'Les réglages ont changé pendant que la fenêtre était ouverte (un modèle a été choisi ou supprimé) : rouvre les Réglages.':
-    'The settings changed while this window was open (a model was chosen or deleted): open the Settings again.',
-  'macOS fait tourner Prisme depuis une copie temporaire : quitte Prisme, glisse Prisme.app dans le dossier Applications, puis relance-le.':
-    'macOS is running Prisme from a temporary copy: quit Prisme, drag Prisme.app into the Applications folder, then open it again.', 'GitHub ne répond pas. Vérifie ta connexion, puis réessaie.': 'GitHub is not answering. Check your connection, then try again.',
   'Arrêter à la fermeture': 'Stop when closed', 'Quand la fenêtre de Prisme se ferme sur le PC': 'When the Prisme window closes on the PC',
   'Arrêt automatique': 'Automatic stop', 'Minutes sans fenêtre ouverte': 'Minutes without an open window',
   'Valeurs par défaut': 'Default values', 'Annuler': 'Cancel', 'Fermer': 'Close',
@@ -164,8 +159,7 @@ const EN = {
   'Laisse 1,5 Go de la carte graphique à l\'affichage pendant les calculs : un peu plus lent, mais l\'écran ne gèle plus':
     'Leaves 1.5 GB of the graphics card to the display during calculations: a little slower, but the screen no longer freezes', 'Profils de modèles': 'Model profiles',
   'Choisir ou supprimer les modèles un par un (mode avancé)': 'Choose or delete models one by one (advanced mode)', 'Masquer le mode avancé': 'Hide advanced mode',
-  'Ces modèles ne savent pas modifier une image : choisis un profil qui sait le faire (FLUX.2 klein ou Qwen-Image) dans la fenêtre des modèles.':
-    'These models cannot edit an image: choose a profile that can (FLUX.2 klein or Qwen-Image) in the models window.', 'Conseillé': 'Recommended', 'Installé': 'Installed', 'Reprendre': 'Resume',
+  'Conseillé': 'Recommended', 'Installé': 'Installed', 'Reprendre': 'Resume',
   'En attente…': 'Waiting…', 'Vérification du fichier…': 'Checking the file…',
   'Arrêté : tu peux reprendre où le téléchargement s\'était arrêté.': 'Stopped: you can resume where the download left off.',
   'Léger : cartes graphiques de 8 Go': 'Light: 8 GB graphics cards', 'Meilleure qualité : cartes de 12 Go ou plus': 'Best quality: 12 GB cards or more',
@@ -176,51 +170,16 @@ const EN = {
   'Plus légère, pour modifier une image de départ': 'Lighter, to edit a starting image',
   'Mettre à jour': 'Update', 'Installation de la mise à jour…': 'Installing the update…',
   'Prisme ne redémarre pas : relance-le à la main.': 'Prisme is not restarting: start it again by hand.',
-  'Attends la fin de la création en cours.': 'Wait for the current creation to finish.',
-  'Aucune mise à jour automatique disponible.': 'No automatic update available.',
   'Quitter Prisme': 'Quit Prisme', 'Arrête Prisme et ses moteurs ; le téléphone et Claude n\'y ont plus accès': 'Stops Prisme and its engines; the phone and Claude lose access',
-  'Prisme ne s\'est pas arrêté à temps pour être mis à jour.': 'Prisme did not stop in time to be updated.',
-  'Le nouveau programme n\'a pas pu remplacer l\'ancien : un antivirus ou un autre programme l\'utilise peut-être.':
-    'The new program could not replace the old one: an antivirus or another program may be using it.',
-  'La mise à jour a échoué.': 'The update failed.', 'Mise à jour déjà en cours.': 'Update already running.',
-  'Prisme ne peut pas se remplacer à cet endroit : télécharge la nouvelle version à la main.': 'Prisme cannot replace itself in this location: download the new version by hand.',
-  'La nouvelle version est incomplète.': 'The new version is incomplete.',
   'Produit l\'image finale': 'Produces the final image', 'Fait l\'image': 'Makes the image',
   'Comprend ta description, et sert aussi au bouton Améliorer': 'Understands your description, and is also used by the Enhance button',
   'Lit l\'image de départ, pour la modifier': 'Reads the starting image, to edit it',
   'Fait fonctionner le bouton Améliorer, avec le modèle de texte': 'Runs the Enhance button, together with the text model',
   'Installer': 'Install',
   'Installe d\'abord le moteur d\'images.': 'Install the image engine first.',
-  // Messages du serveur
-  'Accès refusé : reconnecte-toi depuis l\'adresse de Prisme.': 'Access refused: reconnect from Prisme\'s address.',
-  'Adresse non autorisée.': 'Address not allowed.', 'Attends la fin de l\'amélioration de la description.': 'Wait for the description enhancement to finish.',
-  'Attends la fin du calcul en cours.': 'Wait for the current task to finish.', 'Cette demande a expiré.': 'This request has expired.',
-  'Choisis au moins le modèle de dessin, le modèle de texte et le VAE.': 'Choose at least the drawing model, the text model and the VAE.',
-  'Choisis un modèle d\'amélioration dans les Réglages.': 'Choose an enhancement model in Settings.',
-  'Disponible seulement sur le PC.': 'Only available on the PC.', 'Données invalides.': 'Invalid data.',
-  'Image de départ introuvable.': 'Starting image not found.', 'Image introuvable': 'Image not found', 'Image introuvable.': 'Image not found.',
-  'Impossible de mettre l\'image à la corbeille.': 'Cannot move the image to the trash.', 'Installation déjà en cours.': 'Installation already running.',
-  'Introuvable': 'Not found', 'Les requêtes doivent être en JSON.': 'Requests must be JSON.', 'Modèle inconnu.': 'Unknown model.',
-  'Moteur inconnu.': 'Unknown engine.', 'Paramètres invalides.': 'Invalid parameters.', 'Requête venant d\'un autre site refusée.': 'Request from another site refused.',
-  'Taille invalide : multiples de 16, entre 256 et 2048.': 'Invalid size: multiples of 16, between 256 and 2048.',
-  'Trop de codes faux : réessaie dans quelques minutes.': 'Too many wrong codes: try again in a few minutes.',
-  'Trop de demandes en attente : accepte-les ou attends deux minutes.': 'Too many pending requests: approve them or wait two minutes.',
-  'Une génération est déjà en cours.': 'A creation is already running.', 'Une valeur est invalide.': 'A value is invalid.',
-  'Adresse d\'Ollama invalide (exemple : http://127.0.0.1:11434).': 'Invalid Ollama address (example: http://127.0.0.1:11434).',
-  'L\'arrêt automatique doit être entre 1 et 1440 minutes.': 'The automatic stop must be between 1 and 1440 minutes.',
-  'La force d\'un LoRA doit être entre -2 et 2.': 'A LoRA strength must be between -2 and 2.', 'Le CFG doit être entre 0 et 30.': 'CFG must be between 0 and 30.',
-  'Le nombre d\'étapes doit être entre 1 et 150.': 'The number of steps must be between 1 and 150.',
-  'Les modèles doivent être dans le dossier models.': 'Models must be in the models folder.', 'Méthode d\'échantillonnage inconnue.': 'Unknown sampling method.',
-  'Moteur d\'amélioration inconnu.': 'Unknown enhancement engine.', 'Le modèle n\'a rien renvoyé.': 'The model returned nothing.',
-  'Le moteur de texte a mis trop longtemps à démarrer.': 'The text engine took too long to start.',
-  'Le moteur de texte n\'est pas installé : installe-le dans les Réglages.': 'The text engine is not installed: install it in Settings.',
-  'Ollama ne répond pas : lance Ollama ou vérifie son adresse dans les Réglages.': 'Ollama is not responding: start Ollama or check its address in Settings.',
-  'Le fichier reçu ne correspond pas au modèle attendu (empreinte différente). Réessaie.': 'The file received does not match the expected model (different checksum). Try again.',
-  'Le fichier téléchargé ne correspond pas à la version attendue (empreinte différente).': 'The downloaded file does not match the expected version (different checksum).',
 };
 // Textes qui contiennent des valeurs : le premier motif qui correspond donne la traduction
 const MOTIFS_EN = [
-  [/^Erreur inattendue dans Prisme : (.+)$/, 'Unexpected error in Prisme: $1'],
   [/^Étape (\d+) sur (\d+)$/, 'Step $1 of $2'], [/^image (\d+) sur (\d+)$/, 'image $1 of $2'],
   [/^Créer (\d+) images$/, 'Create $1 images'], [/^(\d+) images créées en (\d+) s$/, '$1 images created in $2 s'],
   [/^Image créée en (\d+) s$/, 'Image created in $1 s'], [/^Prisme (.+) est disponible\.$/, 'Prisme $1 is available.'], [/^Prisme est à jour \(v(.+)\)\.$/, 'Prisme is up to date (v$1).'],
@@ -230,32 +189,17 @@ const MOTIFS_EN = [
   [/^Téléchargement de (.+) : (.+) sur (.+)$/, 'Downloading $1: $2 of $3'],
   [/^Téléchargé une seule fois depuis la version officielle de (.+) \((.+)\)\.$/, 'Downloaded once from the official release of $1 ($2).'],
   [/^Version officielle (.+) · (.+)$/, 'Official release $1 · $2'],
-  [/^(.+) (\S+) installé\.$/, '$1 $2 installed.'], [/^(.+) n'est pas encore installé\.$/, '$1 is not installed yet.'],
+  // Avant « … installé. », qui correspond aussi a cette phrase
+  [/^(.+) n'est pas encore installé\.$/, '$1 is not installed yet.'], [/^(.+) (\S+) installé\.$/, '$1 $2 installed.'],
   [/^(.+) est installé$/, '$1 is installed'], [/^(\d+) fichiers trouvés dans (.+)$/, '$1 files found in $2'],
   [/^Aucun modèle trouvé dans (.+)$/, 'No model found in $1'], [/^(\d+) modèles disponibles dans Ollama\.$/, '$1 models available in Ollama.'],
   [/^Aucun LoRA : place des fichiers \.safetensors dans (.+), puis clique sur Actualiser\.$/, 'No LoRA: put .safetensors files in $1, then click Refresh.'],
   [/^Réécrire la description en plus détaillé avec (.+)$/, 'Rewrite the description in more detail with $1'],
   [/^(\d+) valeurs : il en faut (\d+) pour (\d+) étapes\.$/, '$1 values: $2 are needed for $3 steps.'],
   [/^(\d+) valeurs, correct\.$/, '$1 values, correct.'],
-  [/^Il faut (\d+) sigmas pour (\d+) étapes, ou laisser le champ vide\.$/, '$1 sigmas are needed for $2 steps, or leave the field empty.'],
-  [/^(.+) : aucun fichier choisi dans les Réglages$/, (m, nom) => `${traduire(nom)}: no file chosen in Settings`],
-  [/^(.+) : fichier introuvable \((.+)\)$/, (m, nom, f) => `${traduire(nom)}: file not found (${f})`],
-  [/^Bibliothèques système manquantes : (.+)$/, 'Missing system libraries: $1'],
-  [/^Pas assez de place sur le disque : il manque ([\d.]+) Go\.$/, 'Not enough disk space: $1 GB missing.'],
-  [/^Pas assez de place sur le disque : il faut ([\d.]+) Go libres\.$/, 'Not enough disk space: $1 GB free needed.'],
-  [/^Modèle introuvable dans le dossier models : (.+)\. Vérifie les réglages\.$/, 'Model not found in the models folder: $1. Check the settings.'],
-  [/^Modèle de langage introuvable : (.+)$/, 'Language model not found: $1'], [/^Nom de LoRA invalide : (.+)$/, 'Invalid LoRA name: $1'],
-  [/^Ollama a refusé la demande : (.+)$/, 'Ollama refused the request: $1'], [/^Le moteur de texte n'a pas répondu : (.+)$/, 'The text engine did not respond: $1'],
-  [/^Le moteur de texte s'est arrêté : (.*)$/, 'The text engine stopped: $1'], [/^Téléchargement impossible : (.+)$/, 'Download failed: $1'],
-  [/^Installation impossible : (.+)$/, 'Installation failed: $1'], [/^Archive refusée : chemin interdit \((.+)\)$/, 'Archive refused: forbidden path ($1)'],
-  [/^(.+) est absent de l'archive\.$/, '$1 is missing from the archive.'], [/^sd-cli s'est arrete \(code (.+)\)\.$/, 'sd-cli stopped (code $1).'],
   [/^Erreur (\d+)$/, 'Error $1'],
-  [/^Le serveur de téléchargement \((.+)\) ne répond pas \(erreur (\d+)\)\. Réessaie dans quelques minutes\.$/, 'The download server ($1) is not responding (error $2). Try again in a few minutes.'],
-  [/^Téléchargement refusé par (.+) \(erreur (\d+)\)\.$/, 'Download refused by $1 (error $2).'],
-  [/^Téléchargement impossible depuis (.+) : vérifie la connexion Internet, puis réessaie\.$/, 'Cannot download from $1: check the internet connection, then try again.'],
   [/^Téléchargement de Prisme (.+) : (\d+) %$/, 'Downloading Prisme $1: $2 %'],
   [/^Mise à jour vers Prisme (.+)… Prisme redémarre\.$/, 'Updating to Prisme $1… Prisme is restarting.'],
-  [/^Mise à jour impossible : (.+)$/, 'Update failed: $1'],
   [/^(.+) : Prisme conseille les versions légères, plus rapides et plus stables sur ta machine\.$/, (m, d) => `${traduire(d)}: Prisme recommends the light versions, faster and more stable on your machine.`],
   [/^(.+) : Prisme conseille les versions complètes, de meilleure qualité\.$/, (m, d) => `${traduire(d)}: Prisme recommends the full versions, for the best quality.`],
   [/^Mac avec (\d+) Go de mémoire partagée$/, 'Mac with $1 GB of shared memory'],
@@ -1194,7 +1138,9 @@ function note(texte, type = 'ok') {
 }
 
 async function api(chemin, corps) {
-  const options = corps === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) };
+  // Le serveur repond avec ses messages dans la langue de l'interface
+  const options = corps === undefined ? { headers: { 'X-Prisme-Langue': LANGUE } }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prisme-Langue': LANGUE }, body: JSON.stringify(corps) };
   let r;
   try {
     r = await fetch(chemin, options);
@@ -1839,7 +1785,7 @@ function majScene(occupe = etat.occupe) {
   $('#configuration').hidden = !config;
   $('#vide').hidden = config || occupe || etat.images.length > 0;
 }
-function majProblemes(liste, local) {
+function majProblemes({ problemes: liste, modeles_manquants: manquants, local }) {
   problemes = liste || [];
   const ul = $('#liste-problemes');
   ul.innerHTML = '';
@@ -1847,7 +1793,7 @@ function majProblemes(liste, local) {
   $('#config-reglages').hidden = !local;
   $('#config-dossier').hidden = !local;
   // Le telechargement des modeles est propose tant qu'un modele manque
-  $('#config-telecharger').hidden = !local || !problemes.some(p => !p.startsWith('Moteur') && !p.startsWith('Bibli') && !p.startsWith('Prisme'));
+  $('#config-telecharger').hidden = !local || !manquants;
   majScene();
 }
 $('#config-reglages').addEventListener('click', () => $('#ouvrir-reglages').click());
@@ -1868,7 +1814,7 @@ async function majToutInstaller() {
   $('#tout-texte').textContent = i.en_cours ? `Installation : ${taille(i.fait)} sur ${taille(i.total)}` : i.erreur || '';
   if (fini) {
     if (i.pret) note('Prisme est prêt : décris une image.');
-    api('/api/etat').then(e => { majMoteurs(e.moteurs); majProblemes(e.problemes, e.local); majAmelioration(e.amelioration); }).catch(() => {});
+    api('/api/etat').then(e => { majMoteurs(e.moteurs); majProblemes(e); majAmelioration(e.amelioration); }).catch(() => {});
   }
   if (i.en_cours) minuteurTout = setTimeout(majToutInstaller, 1000);
 }
@@ -2172,7 +2118,7 @@ async function utiliserFichierModele(fichier, role) {
     await api('/api/utiliser-modele', { nom: fichier, role });
     note(tx(`${fichier} choisi : ${(ROLES_CHOISIS[role] || (() => role))().toLowerCase()}`,
             `${fichier} selected: ${(ROLES_CHOISIS[role] || (() => role))().toLowerCase()}`));
-    api('/api/etat').then(e => { majProblemes(e.problemes, e.local); majAmelioration(e.amelioration); }).catch(() => {});
+    api('/api/etat').then(e => { majProblemes(e); majAmelioration(e.amelioration); }).catch(() => {});
   } catch (err) { note(err.message, 'erreur'); }
   await majModeles();
 }
@@ -2210,7 +2156,7 @@ async function majModeles() {
     etat.modelesAnnonces = etat.modelesAnnonces || new Set();
     termines.forEach(m => etat.modelesAnnonces.add(m.id));
     note(termines.length > 1 ? 'Modèles installés et choisis dans les réglages' : `${termines[0].titre} est installé`);
-    api('/api/etat').then(e => { majProblemes(e.problemes, e.local); majAmelioration(e.amelioration); }).catch(() => {});
+    api('/api/etat').then(e => { majProblemes(e); majAmelioration(e.amelioration); }).catch(() => {});
   }
   // Le suivi continue tant qu'un telechargement est en cours, meme fenetre fermee
   if (enCours) minuteurModeles = setTimeout(majModeles, 1000);
@@ -2384,7 +2330,7 @@ function suivreInstallation() {
     let e;
     try { e = await api('/api/etat'); } catch { suivreInstallation(); return; }
     const avant = moteurs;
-    majProblemes(e.problemes, e.local);
+    majProblemes(e);
     majMoteurs(e.moteurs);
     for (const [nom, info] of Object.entries(e.moteurs)) {
       if (info.installe && !avant[nom]?.installe) note(`${info.nom} est installé`);
@@ -2706,7 +2652,7 @@ $('#form-reglages').addEventListener('submit', async e => {
     // La version evite d'ecraser un modele choisi par un telechargement pendant que la fenetre etait ouverte
     const { reglages } = await api('/api/reglages', { ...lireFormulaire(), version: infosReglages.version });
     majBadge(reglages.modele_diffusion);
-    api('/api/etat').then(e => { majLorasActifs(e.loras_actifs); majProblemes(e.problemes, e.local); majAmelioration(e.amelioration); }).catch(() => {});
+    api('/api/etat').then(e => { majLorasActifs(e.loras_actifs); majProblemes(e); majAmelioration(e.amelioration); }).catch(() => {});
     $('#modale-reglages').classList.remove('ouverte');
     note('Réglages enregistrés');
   } catch (err) { note(err.message, 'erreur'); }
@@ -2786,7 +2732,7 @@ function finChargement() {
     $('#quitter').hidden = !e.local;
     majBadge(e.modele);
     majLorasActifs(e.loras_actifs);
-    majProblemes(e.problemes, e.local);
+    majProblemes(e);
     majMoteurs(e.moteurs);
     majAmelioration(e.amelioration);
     majAgrandissement(e.agrandissement);

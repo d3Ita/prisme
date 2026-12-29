@@ -118,6 +118,54 @@ class AmeliorationReglagesTest(unittest.TestCase):
         self.assertEqual(serveur.REGLAGES_DEFAUT['amelioration_moteur'], 'integre')
 
 
+class ConsignesDansLaLangueTest(unittest.TestCase):
+    """Les consignes d'origine suivent la langue de l'interface ; celles de l'utilisateur ne changent jamais."""
+    CLES = ('amelioration_consigne', 'amelioration_consigne_modif')
+
+    def test_consignes_d_origine_dans_la_langue(self):
+        for langue in ('fr', 'en'):
+            r = serveur.consignes_dans_la_langue(serveur.REGLAGES_DEFAUT, langue)
+            for cle in self.CLES:
+                self.assertEqual(r[cle], serveur.CONSIGNES[langue][cle])
+        self.assertNotRegex(''.join(serveur.CONSIGNES['en'].values()), '[À-ÿ]')
+
+    def test_langue_inconnue_en_francais(self):
+        self.assertEqual(serveur.consignes_dans_la_langue(serveur.REGLAGES_DEFAUT, 'xx'), serveur.REGLAGES_DEFAUT)
+
+    def test_consigne_de_l_utilisateur_gardee(self):
+        r, erreur = valider(amelioration_consigne='  Toujours en aquarelle. ')
+        self.assertIsNone(erreur)
+        for langue in ('fr', 'en'):
+            traduits = serveur.consignes_dans_la_langue(r, langue)
+            self.assertEqual(traduits['amelioration_consigne'], 'Toujours en aquarelle.')
+            # L'autre consigne, d'origine, suit quand meme la langue
+            self.assertEqual(traduits['amelioration_consigne_modif'], serveur.CONSIGNES[langue]['amelioration_consigne_modif'])
+
+    def test_consigne_d_origine_enregistree_suit_encore_la_langue(self):
+        # Enregistrer les Reglages en anglais sans toucher aux consignes, ou les vider, ne les fige pas
+        for textes in (serveur.CONSIGNES['en'], serveur.CONSIGNES['fr'], dict.fromkeys(self.CLES, '')):
+            r, erreur = valider(**textes)
+            self.assertIsNone(erreur)
+            for langue in ('fr', 'en'):
+                self.assertEqual({c: serveur.consignes_dans_la_langue(r, langue)[c] for c in self.CLES}, serveur.CONSIGNES[langue])
+
+    def test_consigne_envoyee_au_modele(self):
+        from unittest import mock
+        for moteur in ('integre', 'ollama'):
+            r = {**serveur.REGLAGES_DEFAUT, 'amelioration_moteur': moteur}
+            for langue, debut in (('fr', 'Demande de modification'), ('en', 'Editing request')):
+                with self.subTest(moteur=moteur, langue=langue), mock.patch.object(serveur, 'MoteurTexte') as texte, \
+                        mock.patch.object(serveur, 'appel_ollama', return_value={'message': {'content': 'A lighthouse.'}}) as ollama, \
+                        mock.patch.object(serveur, 'modele_voit_les_images', return_value=False):
+                    discuter = texte.return_value.__enter__.return_value.discuter
+                    discuter.return_value = 'A lighthouse.'
+                    self.assertEqual(serveur.ameliorer_description(r, 'un phare', b'png', langue), 'A lighthouse.')
+                    messages = discuter.call_args.args[0] if moteur == 'integre' else ollama.call_args_list[0].args[2]['messages']
+                    self.assertEqual(messages[0]['content'], serveur.CONSIGNES[langue]['amelioration_consigne_modif'])
+                    self.assertTrue(messages[1]['content'].startswith(debut), messages[1])
+                    self.assertTrue(messages[1]['content'].endswith('un phare'))
+
+
 def creer_zip(chemin, fichiers):
     import zipfile
     with zipfile.ZipFile(chemin, 'w') as z:
@@ -1284,6 +1332,23 @@ class SecuriteHttpTest(unittest.TestCase):
             entetes['Content-Type'] = 'application/json'
             return self.requete('POST', chemin, '{}', entetes)
         return self.requete('GET', chemin, entetes=entetes)
+
+    # --- Langue des messages
+    def test_messages_dans_la_langue_de_l_interface(self):
+        for langue, erreur, banniere, consigne in (
+                ('fr', "Écris d'abord une description à améliorer.", 'VAE : aucun fichier choisi dans les Réglages', 'Tu réécris'),
+                ('en', 'Write a description to enhance first.', 'VAE: no file chosen in Settings', 'You rewrite')):
+            entetes = {'X-Prisme-Langue': langue}
+            with self.subTest(langue=langue):
+                self.assertEqual(json.loads(self.poster('/api/ameliorer', entetes=entetes)[2])['erreur'], erreur)
+                etat = json.loads(self.requete('GET', '/api/etat', entetes=entetes)[2])
+                self.assertIn(banniere, etat['problemes'])
+                self.assertIs(etat['modeles_manquants'], True)
+                reglages = json.loads(self.requete('GET', '/api/reglages', entetes=entetes)[2])
+                self.assertTrue(reglages['reglages']['amelioration_consigne'].startswith(consigne))
+                self.assertTrue(reglages['defauts']['amelioration_consigne'].startswith(consigne))
+        # Sans en-tete (serveur MCP, anciennes pages) : comme avant, en francais
+        self.assertEqual(json.loads(self.poster('/api/ameliorer')[2])['erreur'], "Écris d'abord une description à améliorer.")
 
     # --- DNS rebinding
     def test_nom_d_hote_etranger_refuse(self):

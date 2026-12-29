@@ -172,6 +172,7 @@ class RoutesTest(unittest.TestCase):
         # Planche vide
         p['cases'] = []
         self.assertIn('vide', json.loads(fenetre_qt.Fichiers().exporterPlanche(f'http://127.0.0.1:{self.port}', json.dumps(p), str(sortie)))['erreur'])
+        self.assertIn('empty', json.loads(fenetre_qt.Fichiers().exporterPlanche(f'http://127.0.0.1:{self.port}', json.dumps(p), str(sortie), 'en'))['erreur'])
 
 
 if __name__ == '__main__':

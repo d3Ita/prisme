@@ -67,7 +67,7 @@ Panneau {
 
     function exporter(dossier) {
         if (typeof fichiers === "undefined") return
-        const r = JSON.parse(fichiers.exporterPlanche(Theme.adresse, JSON.stringify(planche), dossier))
+        const r = JSON.parse(fichiers.exporterPlanche(Theme.adresse, JSON.stringify(planche), dossier, Theme.codeLangue))
         if (r.erreur) {
             Theme.note(r.erreur, true)
             return

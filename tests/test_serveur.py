@@ -233,6 +233,36 @@ class InstallationMoteurTest(unittest.TestCase):
                         self.assertTrue(archive['url'].startswith(('https://github.com/leejet/', 'https://github.com/ggml-org/')))
                         self.assertRegex(archive['sha256'], r'^[0-9a-f]{64}$')
 
+    def zip_avec_liens(self, liens):
+        import zipfile
+        archive = self.dossier / 'liens.zip'
+        with zipfile.ZipFile(archive, 'w') as z:
+            for nom, vise in liens:
+                info = zipfile.ZipInfo(nom)
+                info.create_system, info.external_attr = 3, 0o120777 << 16
+                z.writestr(info, vise)
+            z.writestr('libggml.so.1.3.0', b'bibliotheque')
+            z.writestr('sd-cli', b'outil')
+        sortie = self.dossier / 'sortie-liens'
+        shutil.rmtree(sortie, ignore_errors=True)
+        sortie.mkdir()
+        serveur.extraire_archive(archive, sortie)
+        return sortie
+
+    def test_extraction_zip_avec_liens(self):
+        """Le moteur CUDA de Linux : libggml.so -> libggml.so.1 -> libggml.so.1.3.0, les liens avant leur cible."""
+        sortie = self.zip_avec_liens([('libggml.so', 'libggml.so.1'), ('libggml.so.1', 'libggml.so.1.3.0')])
+        self.assertEqual({p.name for p in sortie.iterdir()}, {'libggml.so', 'libggml.so.1', 'libggml.so.1.3.0', 'sd-cli'})
+        for nom in ('libggml.so', 'libggml.so.1'):
+            self.assertEqual((sortie / nom).read_bytes(), b'bibliotheque')
+            if not serveur.WINDOWS:
+                self.assertTrue((sortie / nom).is_symlink())
+
+    def test_lien_hors_du_dossier_refuse(self):
+        for vise in ('../../secret', '/etc/passwd'):
+            with self.subTest(vise=vise), self.assertRaises(RuntimeError):
+                self.zip_avec_liens([('lien', vise)])
+
     def test_extraction_tar_avec_liens(self):
         import io
         import tarfile
@@ -754,6 +784,83 @@ class ChoixMoteursTest(unittest.TestCase):
         self.assertNotIn('requiert', serveur.MOTEURS_PAR_SYSTEME['windows-vulkan']['texte'])
 
 
+class MoteurCudaLinuxTest(unittest.TestCase):
+    """Sous Linux avec une carte NVIDIA, le moteur d'images CUDA ; un moteur deja installe n'est pas remplace sans accord."""
+
+    def setUp(self):
+        from unittest import mock
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+        self.racine = Path(dossier.name)
+        (self.racine / 'sd').mkdir()
+        for patch in (mock.patch.object(serveur, 'WINDOWS', False), mock.patch.object(serveur, 'MAC', False),
+                      mock.patch.object(serveur, 'SYSTEME', 'linux'), mock.patch.object(serveur, 'RACINE', self.racine),
+                      mock.patch.object(serveur, 'SD_CLI', self.racine / 'sd' / 'sd-cli'),
+                      mock.patch.dict(os.environ, {'PRISME_ACCELERATION': ''})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def choisir(self, nvidia, force=''):
+        from unittest import mock
+        with mock.patch.object(serveur, 'carte_nvidia', return_value=nvidia), \
+                mock.patch.dict(os.environ, {'PRISME_ACCELERATION': force}):
+            return serveur.choisir_moteurs()
+
+    def installer(self, *fichiers):
+        for nom in fichiers:
+            (self.racine / 'sd' / nom).write_bytes(b'')
+
+    def test_premiere_installation(self):
+        self.assertEqual(self.choisir(nvidia=True), 'linux-cuda')
+        self.assertEqual(self.choisir(nvidia=False), 'linux')
+        self.assertEqual(self.choisir(nvidia=True, force='vulkan'), 'linux')
+        self.assertEqual(self.choisir(nvidia=False, force='cuda'), 'linux-cuda')
+
+    def test_moteur_vulkan_deja_installe_garde(self):
+        self.installer('sd-cli', 'libggml-vulkan.so')
+        self.assertEqual(self.choisir(nvidia=True), 'linux')
+        self.assertEqual(self.choisir(nvidia=True, force='cuda'), 'linux-cuda')
+
+    def test_moteur_cuda_garde_tant_que_la_carte_est_la(self):
+        self.installer('sd-cli', 'libggml-cuda.so')
+        self.assertEqual(self.choisir(nvidia=True), 'linux-cuda')
+        self.assertEqual(self.choisir(nvidia=False), 'linux')
+
+    def test_moteur_de_l_autre_acceleration_a_remplacer(self):
+        from unittest import mock
+        self.installer('sd-cli', 'libggml-vulkan.so')
+        for jeu, attendu in (('linux', True), ('linux-cuda', False)):
+            with mock.patch.object(serveur, 'MOTEURS', serveur.MOTEURS_PAR_SYSTEME[jeu]), \
+                    mock.patch.object(serveur, 'ACCELERATION', serveur.ACCELERATIONS[jeu]):
+                self.assertEqual(serveur.moteur_installe('image'), attendu, jeu)
+        # Un moteur compile par l'utilisateur, sans ces bibliotheques, est garde
+        (self.racine / 'sd' / 'libggml-vulkan.so').unlink()
+        with mock.patch.object(serveur, 'MOTEURS', serveur.MOTEURS_PAR_SYSTEME['linux-cuda']), \
+                mock.patch.object(serveur, 'ACCELERATION', 'CUDA'):
+            self.assertTrue(serveur.moteur_installe('image'))
+            etat = serveur.etat_moteurs()
+        self.assertEqual((etat['image']['acceleration'], etat['texte']['acceleration']), ('CUDA', 'Vulkan'))
+
+    def test_pilote_et_carte_detectes(self):
+        from unittest import mock
+
+        def pilote(version, code=0):
+            def lire(pointeur):
+                pointeur._obj.value = version
+                return code
+            return mock.Mock(cuDriverGetVersion=lire)
+
+        cas = ((pilote(12080), 'GPU 0: NVIDIA GeForce RTX 4070 (UUID: GPU-1)\n', True), (pilote(13000), 'GPU 0: NVIDIA\n', True),
+               # Pilote trop ancien pour CUDA 12, pilote sans carte, pilote en erreur, pas de pilote
+               (pilote(11040), 'GPU 0: NVIDIA GeForce GTX 780\n', False), (pilote(12080), 'No devices were found\n', False),
+               (pilote(0, 999), 'GPU 0: NVIDIA\n', False), (OSError('absent'), '', False))
+        for bibliotheque, sortie, attendu in cas:
+            with self.subTest(sortie=sortie, attendu=attendu), \
+                    mock.patch.object(serveur.ctypes, 'CDLL', side_effect=[bibliotheque]), \
+                    mock.patch.object(serveur, 'sortie_outil', return_value=sortie):
+                self.assertEqual(serveur.carte_nvidia(), attendu)
+
+
 class MemoireEcranTest(unittest.TestCase):
     """Les moteurs laissent de la memoire de carte graphique a l'affichage : sinon l'ecran du PC gele."""
 
@@ -1234,6 +1341,35 @@ class MetadonneesTest(unittest.TestCase):
         infos = serveur.lire_infos(chemin)
         self.assertEqual(infos['parametres']['loras'], [{'nom': 'style', 'force': 0.8}])
         self.assertEqual(infos['loras'], ['style (0.8)'])
+
+    def test_description_ecrite_quand_le_moteur_ne_la_donne_plus(self):
+        """Moteurs recents : « parameters » en iTXt et un programme « dgl » avec les chemins des modeles sur l'ordinateur."""
+        serveur.IMAGES.mkdir(exist_ok=True)
+        chemin = serveur.IMAGES / 'image_test_dgl.png'
+        self.addCleanup(chemin.unlink)
+        morceaux = serveur.agrandir.morceaux_png(png('x'))
+        entete = lambda cle: cle + b'\x00\x00\x00\x00\x00'
+        morceaux[1:2] = [(b'iTXt', entete(b'dgl') + b'load("/home/moi/models/dessin.gguf")'),
+                         (b'iTXt', entete(b'parameters') + b'un phare\nCFG scale: 1.0, Seed: 7, Steps: 4')]
+        serveur.ecrire_png(chemin, morceaux)
+        r = {'etapes': 4, 'cfg': 1.0, 'methode': 'euler', 'modele_diffusion': 'dossier/dessin.gguf', 'modele_texte': 'texte.gguf',
+             'vae': 'vae.safetensors', 'loras': []}
+        serveur.completer_description(chemin, r, 'un phare à l\'aube', 640, 480, 7)
+        serveur.noter_dans_png(chemin, {'duree': 3.2})
+        self.assertNotIn(b'/home/moi', chemin.read_bytes())
+        infos = serveur.lire_infos(chemin)
+        self.assertEqual((infos['prompt'], infos['seed'], infos['largeur'], infos['mesures']), ('un phare à l\'aube', 7, 640, {'duree': 3.2}))
+        self.assertEqual(infos['parametres'], {'loras': [], 'etapes': 4, 'cfg': 1.0, 'methode': 'euler',
+                                               'modele_diffusion': 'dessin.gguf', 'modele_texte': 'texte.gguf', 'vae': 'vae.safetensors'})
+
+    def test_description_du_moteur_gardee(self):
+        serveur.IMAGES.mkdir(exist_ok=True)
+        chemin = serveur.IMAGES / 'image_test_gardee.png'
+        self.addCleanup(chemin.unlink)
+        chemin.write_bytes(png('un phare\nSteps: 4, Seed: 7'))
+        avant = chemin.read_bytes()
+        serveur.completer_description(chemin, {}, 'autre', 640, 480, 1)
+        self.assertEqual(chemin.read_bytes(), avant)
 
     def test_memoire_du_moteur_mesuree(self):
         import subprocess

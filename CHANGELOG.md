@@ -4,6 +4,14 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **CUDA image engine on Linux** (experimental): with an NVIDIA card and driver 525 or later, a new installation gets stable-diffusion.cpp's official CUDA build (1.1 GB, its libraries included) instead of Vulkan. A Vulkan engine already installed is kept; `PRISME_ACCELERATION=cuda` or `vulkan` switches, on Linux too. (#21)
+
+### Changed
+
+- Recent versions of the image engine no longer store the full settings in the image, and add the path of your models. Prisme now writes the description and settings itself when needed, and removes that path: the gallery and **Reuse** keep working, and a shared image does not reveal your folders.
+
 ## [2.5.1] - 2026-12-29
 
 ### Changed

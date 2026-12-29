@@ -110,7 +110,7 @@ C'est une alternative simple à ComfyUI et aux générateurs d'images en ligne :
 |---|---|---|---|
 | Windows 10 ou 11 | `Prisme.exe` | NVIDIA (CUDA), ou AMD et Intel (Vulkan) ; 8 Go de mémoire vidéo ou plus conseillés | Testé |
 | macOS 13 ou plus récent | `Prisme-macOS-arm64.dmg` | Puce Apple (M1 ou plus récente, Metal), 16 Go de mémoire ou plus conseillés | Testé sur M3 |
-| Linux x64 (Ubuntu 24.04 ou équivalent) | `Prisme-Linux-x64.tar.gz` | Toute carte avec un pilote Vulkan | Expérimental |
+| Linux x64 (Ubuntu 24.04 ou équivalent) | `Prisme-Linux-x64.tar.gz` | NVIDIA (CUDA, pilote 525 ou plus récent), ou toute carte avec un pilote Vulkan | Expérimental |
 
 Il faut aussi des modèles compatibles avec stable-diffusion.cpp (GGUF ou safetensors, voir [Choisir ses modèles selon sa machine](#choisir-ses-modèles-selon-sa-machine)) et une connexion Internet au premier lancement, pour l'installation des moteurs.
 
@@ -136,7 +136,7 @@ Les autres cartes n'ont pas encore été mesurées. Pour se repérer : avec 8 Go
 2. Ouvre Prisme et clique sur **Tout installer**. Prisme lit ton ordinateur, choisit les [modèles de ta machine](#choisir-ses-modèles-selon-sa-machine) et les installe avec le moteur de ta carte graphique et le moteur de texte utilisé par **Améliorer** : 6 à 14 Go en tout, avec une seule barre d'avancement, et un téléchargement de modèle interrompu reprend. Sous Windows, ouvert depuis Téléchargements ou le Bureau, il se copie aussi dans un dossier à lui (`Prisme` dans ton dossier personnel, ou celui que tu choisis) et peut ajouter des raccourcis au menu Démarrer et au Bureau.
 3. Décris une image et appuie sur Entrée.
 
-Pour choisir chaque élément toi-même, clique sur **Choisir moi-même** dans l'écran de bienvenue. Pour utiliser tes propres modèles, place-les dans un dossier `models` (et tes LoRA dans `models/loras`) : à côté du programme sous Windows et Linux, dans `~/Prisme/models` sous macOS, puis choisis un fichier pour chaque rôle dans **Ta configuration**. Sans pilote NVIDIA, Prisme choisit le moteur Vulkan ; la variable `PRISME_ACCELERATION=cuda` ou `vulkan` force le choix. Dans un dossier à lui, `Prisme.exe` reste portable : tout est rangé à côté.
+Pour choisir chaque élément toi-même, clique sur **Choisir moi-même** dans l'écran de bienvenue. Pour utiliser tes propres modèles, place-les dans un dossier `models` (et tes LoRA dans `models/loras`) : à côté du programme sous Windows et Linux, dans `~/Prisme/models` sous macOS, puis choisis un fichier pour chaque rôle dans **Ta configuration**. Sans pilote NVIDIA, Prisme choisit le moteur Vulkan ; sous Windows et Linux, la variable `PRISME_ACCELERATION=cuda` ou `vulkan` force le choix. Dans un dossier à lui, `Prisme.exe` reste portable : tout est rangé à côté.
 
 Les moteurs sont téléchargés depuis les versions officielles de [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) et de [llama.cpp](https://github.com/ggml-org/llama.cpp) sur GitHub. Prisme vérifie l'empreinte SHA-256 de chaque fichier avant de l'installer, et refuse tout fichier différent de la version testée. Ensuite, le dossier ressemble à ceci :
 
@@ -181,7 +181,7 @@ tar -xzf Prisme-Linux-x64.tar.gz
 ./prisme
 ```
 
-Les moteurs ont besoin d'OpenMP et de Vulkan. Si Prisme signale des bibliothèques manquantes, installe-les avec `sudo apt install libgomp1 libvulkan1`, ainsi que le pilote Vulkan de ta carte graphique (par exemple `mesa-vulkan-drivers`). Sous Linux, Prisme s'ouvre dans une fenêtre de navigateur (Chrome, Chromium, Edge ou Brave si l'un d'eux est installé, sinon ton navigateur par défaut). La fenêtre de bureau s'ouvre avec `./prisme --qt`, une fois installées les bibliothèques de Qt (`sudo apt install libxcb-cursor0 libegl1`).
+Les moteurs ont besoin d'OpenMP et de Vulkan. Si Prisme signale des bibliothèques manquantes, installe-les avec `sudo apt install libgomp1 libvulkan1`, ainsi que le pilote Vulkan de ta carte graphique (par exemple `mesa-vulkan-drivers`). Avec une carte NVIDIA, une nouvelle installation reçoit le moteur d'images CUDA (1,1 Go) ; l'amélioration des descriptions reste en Vulkan. Si Prisme a déjà installé le moteur Vulkan, il le garde : pour changer, lance Prisme une fois avec `PRISME_ACCELERATION=cuda ./prisme` et réinstalle le moteur, ou avec `vulkan` pour revenir en arrière. Sous Linux, Prisme s'ouvre dans une fenêtre de navigateur (Chrome, Chromium, Edge ou Brave si l'un d'eux est installé, sinon ton navigateur par défaut). La fenêtre de bureau s'ouvre avec `./prisme --qt`, une fois installées les bibliothèques de Qt (`sudo apt install libxcb-cursor0 libegl1`).
 
 Si tu préfères ne pas faire confiance au programme, construis-le toi-même à partir du code (voir plus bas) ou lance directement `app/serveur.py`, sur n'importe quel système.
 

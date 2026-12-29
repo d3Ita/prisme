@@ -36,6 +36,7 @@ from http.cookies import SimpleCookie
 
 import agrandir
 import installation
+import messages
 import personnages
 import planches
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
@@ -500,6 +501,29 @@ CONSIGNE_MODIFICATION = (
     "Réponds uniquement par l'instruction, en anglais, en deux à quatre phrases. "
     "Écris tout en anglais : aucun mot ni caractère chinois ou d'une autre langue."
 )
+# Les memes consignes en anglais, pour l'interface en anglais
+CONSIGNE_AMELIORATION_EN = (
+    "You rewrite image descriptions for an image generator. "
+    "Keep exactly the user's subject and intent, and add nothing that changes the meaning. "
+    "Specify the framing, lighting, mood, materials, colors, and photo or illustration style. "
+    "Reply only with the final description, in English, as a single paragraph of 60 to 90 words. "
+    "Write everything in English: no words or characters in Chinese or any other language."
+)
+CONSIGNE_MODIFICATION_EN = (
+    "You rephrase an image editing request for an image editing model. "
+    "The attached image, if there is one, is the image to edit. "
+    "Write a short, precise editing instruction: describe only what must change, "
+    "naming the elements involved as they appear in the image, with the useful details "
+    "(color, material, position, lighting of the change). Do not describe the whole scene and do not invent any other change. "
+    "End with a sentence asking to keep everything else identical: subject, composition, framing, background, lighting and style. "
+    "Reply only with the instruction, in English, in two to four sentences. "
+    "Write everything in English: no words or characters in Chinese or any other language."
+)
+CONSIGNES = {
+    'fr': {'amelioration_consigne': CONSIGNE_AMELIORATION, 'amelioration_consigne_modif': CONSIGNE_MODIFICATION},
+    'en': {'amelioration_consigne': CONSIGNE_AMELIORATION_EN, 'amelioration_consigne_modif': CONSIGNE_MODIFICATION_EN},
+}
+IMAGE_NON_VISIBLE = {'fr': "Demande de modification (l'image n'est pas visible) : ", 'en': 'Editing request (the image is not visible): '}
 # Certains modeles glissent parfois quelques mots en chinois : on redemande alors une fois
 CARACTERES_CJK = re.compile(r'[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]')
 
@@ -631,6 +655,21 @@ def lire_reglages():
     return reglages
 
 
+def consigne_a_garder(cle, texte):
+    """Une consigne d'origine, dans n'importe quelle langue, ou vide, est enregistree sous sa forme francaise : elle suit
+    ainsi la langue de l'interface. Une consigne ecrite par l'utilisateur est gardee telle quelle."""
+    texte = str(texte).strip()
+    if not texte or any(texte == consignes[cle] for consignes in CONSIGNES.values()):
+        return REGLAGES_DEFAUT[cle]
+    return texte
+
+
+def consignes_dans_la_langue(reglages, langue):
+    """Les memes reglages, avec les consignes d'origine dans la langue de l'interface ('fr' ou 'en')."""
+    return {**reglages, **{cle: consigne for cle, consigne in CONSIGNES.get(langue, CONSIGNES['fr']).items()
+                           if consigne_a_garder(cle, reglages[cle]) == REGLAGES_DEFAUT[cle]}}
+
+
 def valider_reglages(donnees):
     """Renvoie (reglages, erreur) : les modeles sont des chemins relatifs au dossier models."""
     r = lire_reglages()
@@ -663,10 +702,8 @@ def valider_reglages(donnees):
         r['loras'] = loras
         r['amelioration_modele'] = str(donnees.get('amelioration_modele', r['amelioration_modele'])).strip()
         r['amelioration_auto'] = bool(donnees.get('amelioration_auto', r['amelioration_auto']))
-        r['amelioration_consigne'] = str(donnees.get('amelioration_consigne', r['amelioration_consigne'])).strip() \
-            or CONSIGNE_AMELIORATION
-        r['amelioration_consigne_modif'] = str(donnees.get('amelioration_consigne_modif', r['amelioration_consigne_modif'])).strip() \
-            or CONSIGNE_MODIFICATION
+        for cle in CONSIGNES['fr']:
+            r[cle] = consigne_a_garder(cle, donnees.get(cle, r[cle]))
         r['ollama_adresse'] = str(donnees.get('ollama_adresse', r['ollama_adresse'])).strip().rstrip('/')
         r['amelioration_moteur'] = str(donnees.get('amelioration_moteur', r['amelioration_moteur']))
         [float(x) for x in r['sigmas'].split(',') if r['sigmas']]
@@ -715,23 +752,39 @@ def paquets_manquants():
     return manquants
 
 
-def problemes_configuration(r):
-    """Ce qui empeche de generer, pour guider au premier lancement."""
+def problemes_systeme():
+    """Ce qui manque a la machine, et que Prisme ne peut pas installer."""
     problemes = []
     if MAC and platform.machine() != 'arm64':
         problemes.append('Prisme pour Mac nécessite une puce Apple (M1 ou plus récente)')
     manquants = paquets_manquants()
     if manquants:
         problemes.append('Bibliothèques système manquantes : sudo apt install ' + ' '.join(manquants))
-    if not SD_CLI.is_file():
-        problemes.append('Moteur d\'images non installé')
-    roles = {'modele_diffusion': 'Modèle de dessin', 'modele_texte': 'Modèle de texte', 'vae': 'VAE'}
-    for cle, nom in roles.items():
+    return problemes
+
+
+# Reglages qui choisissent un modele, avec leur nom dans l'interface
+NOMS_ROLES = {'modele_diffusion': 'Modèle de dessin', 'modele_texte': 'Modèle de texte', 'vae': 'VAE', 'modele_vision': 'Vision'}
+
+
+def problemes_modeles(r):
+    """Les modeles qui restent a choisir ou a telecharger."""
+    problemes = []
+    for cle in ('modele_diffusion', 'modele_texte', 'vae'):
+        nom = NOMS_ROLES[cle]
         if not r[cle]:
             problemes.append(f'{nom} : aucun fichier choisi dans les Réglages')
         elif not (MODELES / r[cle]).is_file():
             problemes.append(f'{nom} : fichier introuvable ({r[cle]})')
     return problemes
+
+
+def problemes_configuration(r):
+    """Ce qui empeche de generer, pour guider au premier lancement."""
+    problemes = problemes_systeme()
+    if not SD_CLI.is_file():
+        problemes.append('Moteur d\'images non installé')
+    return problemes + problemes_modeles(r)
 
 
 class _OperationFichier(ctypes.Structure):
@@ -912,9 +965,11 @@ def amelioration_active(r):
     return Path(r['amelioration_modele_local']).stem if r['amelioration_modele_local'] else ''
 
 
-def ameliorer_description(r, texte, image=None):
+def ameliorer_description(r, texte, image=None, langue='fr'):
+    """langue : celle de l'interface, pour les consignes d'origine. La description finale est toujours en anglais."""
+    r = consignes_dans_la_langue(r, langue)
     if r['amelioration_moteur'] == 'ollama':
-        return ameliorer_avec_ollama(r, texte, image)
+        return ameliorer_avec_ollama(r, texte, image, langue)
     consigne = r['amelioration_consigne_modif'] if image is not None else r['amelioration_consigne']
     contenu = texte
     if image is not None:
@@ -922,7 +977,7 @@ def ameliorer_description(r, texte, image=None):
             contenu = [{'type': 'text', 'text': texte},
                        {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(image).decode()}}]
         else:
-            contenu = f"Demande de modification (l'image n'est pas visible) : {texte}"
+            contenu = IMAGE_NON_VISIBLE.get(langue, IMAGE_NON_VISIBLE['fr']) + texte
     messages = [{'role': 'system', 'content': consigne}, {'role': 'user', 'content': contenu}]
     resultat = ''
     with MoteurTexte(r) as moteur:
@@ -935,7 +990,7 @@ def ameliorer_description(r, texte, image=None):
     return CARACTERES_CJK.sub('', resultat).strip()
 
 
-def ameliorer_avec_ollama(r, texte, image=None):
+def ameliorer_avec_ollama(r, texte, image=None, langue='fr'):
     """Avec une image de depart, produit une consigne de modification au lieu d'une nouvelle description."""
     message = {'role': 'user', 'content': texte}
     if image is not None:
@@ -943,7 +998,7 @@ def ameliorer_avec_ollama(r, texte, image=None):
         if modele_voit_les_images(r):
             message['images'] = [base64.b64encode(image).decode()]
         else:
-            message['content'] = f"Demande de modification (l'image n'est pas visible) : {texte}"
+            message['content'] = IMAGE_NON_VISIBLE.get(langue, IMAGE_NON_VISIBLE['fr']) + texte
     else:
         consigne = r['amelioration_consigne']
     resultat = ''
@@ -1965,7 +2020,7 @@ def etat_installation(ident=None):
     MODELES.mkdir(parents=True, exist_ok=True)
     deplacable = programme_deplacable()
     return {'a_installer': not SD_CLI.is_file() or not modeles_prets(r), 'premier': not SD_CLI.is_file() or not r['modele_diffusion'],
-            'pret': not problemes and not en_cours, 'problemes': problemes, 'en_cours': en_cours,
+            'pret': not problemes and not en_cours, 'problemes': problemes, 'problemes_systeme': problemes_systeme(), 'en_cours': en_cours,
             'lancee': tout_installer['profil'] is not None, 'erreur': erreurs[0] if erreurs else None,
             'profil': ident, 'conseille': profil_conseille(profil_machine()), 'machine': profil_machine(),
             # L'ecran de bienvenue ne propose que les modeles libres ; les autres restent dans la fenetre des modeles
@@ -2443,7 +2498,7 @@ def arguments(r, prompt, largeur, hauteur, seed, source, sortie, vision=True):
 
 def modeles_manquants(r, avec_vision):
     cles = ['modele_diffusion', 'modele_texte', 'vae'] + (['modele_vision'] if avec_vision else [])
-    return [r[c] or c for c in cles if not r[c] or not (MODELES / r[c]).is_file()]
+    return [r[c] or NOMS_ROLES[c] for c in cles if not r[c] or not (MODELES / r[c]).is_file()]
 
 
 def nouveau_chemin(dossier=IMAGES):
@@ -2906,7 +2961,7 @@ function echec(texte) { etat.textContent = texte; code.textContent = ''; relance
 async function demander() {
   relancer.hidden = true; etat.textContent = 'Envoi de la demande…';
   try {
-    const r = await fetch('/acces/demander', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await fetch('/acces/demander', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prisme-Langue': 'fr' }, body: '{}' });
     const d = await r.json();
     if (!r.ok) return echec(d.erreur || 'Demande impossible.');
     code.textContent = d.code;
@@ -2931,7 +2986,8 @@ demander();
 
 # La meme page en anglais, pour les telephones dans une autre langue
 PAGE_CONNEXION_EN = PAGE_CONNEXION
-for _fr, _en in (('lang="fr"', 'lang="en"'), ('Connexion à Prisme', 'Connect to Prisme'), ('Envoi de la demande…', 'Sending the request…'),
+for _fr, _en in (('lang="fr"', 'lang="en"'), ("'X-Prisme-Langue': 'fr'", "'X-Prisme-Langue': 'en'"),
+                 ('Connexion à Prisme', 'Connect to Prisme'), ('Envoi de la demande…', 'Sending the request…'),
                  ("Redemander l'accès", 'Ask again'), ('Demande impossible.', 'Request failed.'),
                  ('Sur le PC, clique sur « Autoriser » dans Prisme, en vérifiant que ce code est le même.',
                   'On the PC, click “Approve” in Prisme after checking that this code matches.'),
@@ -3081,8 +3137,14 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 raise
             self.envoyer(500, {'erreur': f'Erreur inattendue dans Prisme : {e}'})
 
+    def langue_interface(self):
+        """Langue de l'interface qui appelle ('fr' ou 'en') : l'application et la page web l'envoient avec chaque requete."""
+        return 'en' if self.headers.get('X-Prisme-Langue') == 'en' else 'fr'
+
     def envoyer(self, code, corps, type_contenu='application/json; charset=utf-8', cache=False):
         if not isinstance(corps, bytes):
+            if self.langue_interface() == 'en':
+                corps = messages.traduire_reponse(corps)
             corps = json.dumps(corps, ensure_ascii=False).encode('utf-8')
         # Une requete refusee avant d'avoir lu son corps : on le lit quand meme, sinon Windows coupe la connexion
         # brutalement et l'appareil ne recoit pas la reponse
@@ -3144,10 +3206,11 @@ class Gestionnaire(BaseHTTPRequestHandler):
         elif chemin == '/api/reglages':
             if not self.est_local():
                 return self.envoyer(403, {'erreur': 'Disponible seulement sur le PC.'})
-            reglages = lire_reglages()
+            langue = self.langue_interface()
+            reglages = consignes_dans_la_langue(lire_reglages(), langue)
             self.envoyer(200, {'reglages': reglages, 'version': version_reglages(),
                                'edition_possible': mode_edition(reglages) is not None,
-                               'defauts': REGLAGES_DEFAUT, 'modeles': lister_modeles(),
+                               'defauts': consignes_dans_la_langue(REGLAGES_DEFAUT, langue), 'modeles': lister_modeles(),
                                'methodes': METHODES, 'dossier': str(MODELES),
                                'loras': lister_loras(), 'dossier_loras': str(LORAS)})
         elif chemin == '/api/images':
@@ -3212,6 +3275,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
             copie['version'] = VERSION
             copie['fenetre'] = FENETRE
             copie['problemes'] = problemes_configuration(r)
+            copie['modeles_manquants'] = bool(problemes_modeles(r))
             copie['amelioration'] = {'modele': amelioration_active(r), 'auto': r['amelioration_auto']}
             copie['moteurs'] = etat_moteurs()
             copie['agrandissement'] = {'pret': modele_agrandissement(r) is not None, 'id': AGRANDISSEMENT['id'],
@@ -3475,7 +3539,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
             if not libre:
                 return self.envoyer(409, {'erreur': 'Attends la fin du calcul en cours.'})
             try:
-                self.envoyer(200, {'prompt': ameliorer_description(r, texte, image), 'modification': image is not None})
+                nouveau = ameliorer_description(r, texte, image, self.langue_interface())
+                self.envoyer(200, {'prompt': nouveau, 'modification': image is not None})
             except RuntimeError as e:
                 self.envoyer(502, {'erreur': str(e)})
             finally:

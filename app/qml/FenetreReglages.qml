@@ -10,6 +10,8 @@ Panneau {
     sousTitre: Theme.tx("Modèles et paramètres utilisés pour les prochaines générations.", "Models and parameters used for the next generations.")
 
     property var infos: null
+    // Reglages d'origine, avec les consignes dans la langue de l'interface
+    property var defauts: null
     property var claude: null
     property var moteurTexte: null
     property var ollama: []
@@ -27,10 +29,27 @@ Panneau {
     function lire() {
         Theme.api("/api/reglages", undefined, function (i) {
             infos = i
+            defauts = i.defauts
             remplir(i.reglages)
         })
         Theme.api("/api/claude", undefined, function (c) { claude = c }, function () { claude = null })
         Theme.api("/api/etat", undefined, function (e) { moteurTexte = (e.moteurs || {}).texte || null })
+    }
+
+    // Langue changee dans cette fenetre : les consignes d'origine suivent, celles de l'utilisateur ne bougent pas
+    Connections {
+        target: Theme
+        function onCodeLangueChanged() {
+            if (!fenetre.opened || !fenetre.defauts)
+                return
+            Theme.api("/api/reglages", undefined, function (i) {
+                if (consigne.text === fenetre.defauts.amelioration_consigne)
+                    consigne.text = i.defauts.amelioration_consigne
+                if (consigneModif.text === fenetre.defauts.amelioration_consigne_modif)
+                    consigneModif.text = i.defauts.amelioration_consigne_modif
+                fenetre.defauts = i.defauts
+            })
+        }
     }
 
     function fichiers(extensions, vide) {
@@ -359,7 +378,7 @@ Panneau {
     Item { implicitHeight: 4 }
 
     boutons: [
-        BoutonDiscret { text: Theme.tx("Valeurs par défaut", "Defaults"); onClicked: if (fenetre.infos) { fenetre.remplir(fenetre.infos.defauts); Theme.note(Theme.tx("Valeurs par défaut chargées : clique sur Enregistrer pour les garder", "Defaults loaded: click Save to keep them")) } },
+        BoutonDiscret { text: Theme.tx("Valeurs par défaut", "Defaults"); onClicked: if (fenetre.defauts) { fenetre.remplir(fenetre.defauts); Theme.note(Theme.tx("Valeurs par défaut chargées : clique sur Enregistrer pour les garder", "Defaults loaded: click Save to keep them")) } },
         Item { Layout.fillWidth: true },
         BoutonPrincipal { secondaire: true; text: Theme.tx("Annuler", "Cancel"); onClicked: fenetre.close() },
         BoutonPrincipal { text: Theme.tx("Enregistrer", "Save"); onClicked: fenetre.enregistrer() }

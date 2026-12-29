@@ -899,7 +899,7 @@ ApplicationWindow {
                         Keys.onPressed: function (evenement) {
                             if (!evenement.matches(StandardKey.Paste) || occupe || typeof fichiers === "undefined")
                                 return
-                            const image = fichiers.collerImage()
+                            const image = fichiers.collerImage(tx("Image collée", "Pasted image"))
                             if (image) {
                                 definirSource(image)
                                 note(tx("Image collée comme image de départ", "Image pasted as the starting image"))

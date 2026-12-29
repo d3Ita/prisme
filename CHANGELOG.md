@@ -8,6 +8,12 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 - Z-Image Turbo's description says clearly that it only creates images for now: no editing, no characters, and which profiles to pick for that (FLUX.2 klein or Qwen-Image).
 
+### Fixed
+
+- With the interface in English, the two default prompt enhancement instructions (creation and editing) are now in English too, instead of French. They follow the language of the interface; an instruction you wrote yourself is kept as it is. (#20)
+- With the interface in English, the server's messages (errors, missing models, updates, characters, webtoon strips) are now in English in the desktop window too; it used to show them in French.
+- Browser window in English: "llama.cpp is not installed yet." and "None" in the vision list are now fully translated. (#20)
+
 ## [2.5.0] - 2026-11-29
 
 ### Added

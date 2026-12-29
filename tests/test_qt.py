@@ -142,14 +142,19 @@ class FenetreQtTest(unittest.TestCase):
         import json
         import threading
 
+        langues = {}
+
         class Gestion(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
-                self.rfile.read(int(self.headers['Content-Length']))
+                langues[self.command] = self.headers['X-Prisme-Langue']
+                self.rfile.read(int(self.headers['Content-Length'] or 0))
                 corps = json.dumps({'erreur': 'Une génération est déjà en cours.'}).encode()
                 self.send_response(409)
                 self.send_header('Content-Length', str(len(corps)))
                 self.end_headers()
                 self.wfile.write(corps)
+
+            do_GET = do_POST
 
             def log_message(self, *args):
                 pass
@@ -161,9 +166,13 @@ class FenetreQtTest(unittest.TestCase):
         reseau, recu = fenetre_qt.Reseau(), []
         reseau.reponse.connect(lambda *args: recu.append(args))
         reseau.envoyer(7, 'POST', f'http://127.0.0.1:{serveur.server_address[1]}/api/generer', '{"prompt": "un chat"}')
+        reseau.envoyer(8, 'GET', f'http://127.0.0.1:{serveur.server_address[1]}/api/etat', '', 'en')
         limite = time.monotonic() + 10
-        while not recu and time.monotonic() < limite:
+        while len(recu) < 2 and time.monotonic() < limite:
             application.processEvents(QEventLoop.AllEvents, 50)
+        # Chaque requete dit la langue de l'interface, pour les messages de la reponse
+        self.assertEqual(langues, {'POST': 'fr', 'GET': 'en'})
+        recu.sort()
         self.assertEqual(recu[0][:2], (7, 409))
         self.assertEqual(json.loads(recu[0][2])['erreur'], 'Une génération est déjà en cours.')
 

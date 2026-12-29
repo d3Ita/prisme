@@ -15,6 +15,8 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
+import messages
+
 WINDOWS = sys.platform == 'win32'
 # Police moderne de Windows 11, plus proche de celle du Mac que Segoe UI (gardee si elle manque, sous Windows 10)
 POLICE_WINDOWS = 'Segoe UI Variable'
@@ -59,9 +61,10 @@ class Fichiers(QObject):
         chemin = QUrl(adresse).toLocalFile() or adresse
         return image_de_depart(QImage(chemin), Path(chemin).name)
 
-    @Slot(result='QVariant')
-    def collerImage(self):
-        return image_de_depart(QGuiApplication.clipboard().image(), 'Image collée')
+    @Slot(str, result='QVariant')
+    def collerImage(self, nom):
+        """L'image du presse-papiers ; nom : celui a afficher, dans la langue de l'interface."""
+        return image_de_depart(QGuiApplication.clipboard().image(), nom)
 
     @Slot(str, result=str)
     def cheminLocal(self, adresse):
@@ -93,30 +96,35 @@ class Fichiers(QObject):
             return False
         return True
 
-    @Slot(str, str, str, result=str)
-    def exporterPlanche(self, adresse, planche, dossier):
+    @Slot(str, str, str, str, result=str)
+    def exporterPlanche(self, adresse, planche, dossier, langue='fr'):
+        """L'export d'une planche ; son message d'erreur est dans la langue de l'interface ('fr' ou 'en')."""
+        resultat = self.assembler_planche(adresse, planche, dossier)
+        return json.dumps(messages.traduire_reponse(resultat) if langue == 'en' else resultat)
+
+    def assembler_planche(self, adresse, planche, dossier):
         """Assemble la planche d'un webtoon (cases dans l'ordre, espaces, fond) et l'enregistre en morceaux dans le
         dossier choisi. Chaque image est mise a la largeur une fois, puis chaque morceau est dessine a part : pas
-        d'image geante en memoire. Renvoie {fichiers, dossier} ou {erreur}, en JSON."""
+        d'image geante en memoire. Renvoie {fichiers, dossier} ou {erreur}."""
         import planches
         try:
             p = json.loads(planche)
             r = planches.reglages_propres(p.get('reglages'))
             noms = [str(c.get('nom') or '') for c in p.get('cases') or [] if isinstance(c, dict)]
         except (ValueError, AttributeError):
-            return json.dumps({'erreur': 'Planche invalide.'})
+            return {'erreur': 'Planche invalide.'}
         if not noms:
-            return json.dumps({'erreur': 'La planche est vide : range des images dans ce projet.'})
+            return {'erreur': 'La planche est vide : range des images dans ce projet.'}
         images = []
         for nom in noms:
             image = QImage.fromData(lire_locale(adresse + '/images/' + urllib.parse.quote(nom)) or b'')
             if image.isNull():
-                return json.dumps({'erreur': f'Image illisible : {nom}'})
+                return {'erreur': f'Image illisible : {nom}'}
             hauteur = max(1, round(image.height() * r['largeur'] / image.width()))
             images.append(image.scaled(r['largeur'], hauteur, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
         positions, total = planches.mise_en_page([(i.width(), i.height()) for i in images], r['largeur'], r['gouttiere'])
         if not r['decoupe'] and total > planches.HAUTEUR_MAX_UNE_IMAGE:
-            return json.dumps({'erreur': f'Planche trop haute pour une seule image ({total} px) : choisis les morceaux de 1280 px.'})
+            return {'erreur': f'Planche trop haute pour une seule image ({total} px) : choisis les morceaux de 1280 px.'}
         dossier = Path(QUrl(dossier).toLocalFile() or dossier)
         base, jpg = planches.nom_de_fichier(str(p.get('projet') or '')), r['format'] == 'jpg'
         morceaux = planches.decouper(positions, total, r['decoupe'])
@@ -131,9 +139,9 @@ class Fichiers(QObject):
             peintre.end()
             chemin = dossier / (f'{base}.{r["format"]}' if len(morceaux) == 1 else f'{base}_{numero:02d}.{r["format"]}')
             if not morceau.save(str(chemin), 'JPG' if jpg else 'PNG', 92 if jpg else -1):
-                return json.dumps({'erreur': f'Impossible d\'enregistrer {chemin.name} dans ce dossier.'})
+                return {'erreur': f'Impossible d\'enregistrer {chemin.name} dans ce dossier.'}
             fichiers.append(chemin.name)
-        return json.dumps({'fichiers': fichiers, 'dossier': str(dossier), 'hauteur': total})
+        return {'fichiers': fichiers, 'dossier': str(dossier), 'hauteur': total}
 
     @Slot(str, result=str)
     def qrCode(self, texte):
@@ -156,8 +164,11 @@ class Reseau(QObject):
         self.acces = QNetworkAccessManager(self)
 
     @Slot(int, str, str, str)
-    def envoyer(self, numero, methode, adresse, corps):
+    @Slot(int, str, str, str, str)
+    def envoyer(self, numero, methode, adresse, corps, langue='fr'):
         demande = QNetworkRequest(QUrl(adresse))
+        # Le serveur repond avec ses messages dans la langue de l'interface
+        demande.setRawHeader(b'X-Prisme-Langue', langue.encode('ascii', 'ignore'))
         if methode == 'POST':
             demande.setHeader(QNetworkRequest.ContentTypeHeader, 'application/json')
             reponse = self.acces.post(demande, corps.encode('utf-8'))

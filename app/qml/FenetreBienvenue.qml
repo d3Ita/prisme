@@ -259,7 +259,7 @@ Panneau {
     // Ce que l'installation ne peut pas regler elle-meme (bibliotheques de Linux, Mac Intel)
     Text {
         visible: !!fenetre.infos && !fenetre.termine && text !== ""
-        text: fenetre.infos ? fenetre.infos.problemes.filter(p => p.startsWith("Biblio") || p.startsWith("Prisme")).join("\n") : ""
+        text: fenetre.infos ? (fenetre.infos.problemes_systeme || []).join("\n") : ""
         color: Theme.danger
         font.pixelSize: 13
         wrapMode: Text.WordWrap

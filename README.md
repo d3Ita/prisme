@@ -324,6 +324,7 @@ The tests cover settings validation, image metadata, engine installation, archiv
 | `app/icone.py` | Program icon and splash screen, made from the logo |
 | `app/mcp_prisme.py` | MCP server built into Prisme (`--mcp`), standard library only |
 | `app/agrandir.py` | Enlarging an image with Real-ESRGAN |
+| `app/messages.py` | English version of the server's messages |
 | `mcp/` | MCP README, and a launcher for developers |
 | `construire.py` | Builds Prisme for the current system |
 | `construire.ps1` | Prepares a Python environment on Windows, then runs `construire.py` |

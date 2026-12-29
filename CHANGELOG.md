@@ -4,6 +4,8 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-29
+
 ### Changed
 
 - Z-Image Turbo's description says clearly that it only creates images for now: no editing, no characters, and which profiles to pick for that (FLUX.2 klein or Qwen-Image).
@@ -387,7 +389,8 @@ All notable changes to Prisme are documented here. The format follows [Keep a Ch
 
 - First version: create and edit images locally with stable-diffusion.cpp, history, settings, LoRA and phone access.
 
-[Unreleased]: https://github.com/d3Ita/prisme/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/d3Ita/prisme/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/d3Ita/prisme/releases/tag/v2.5.1
 [2.5.0]: https://github.com/d3Ita/prisme/releases/tag/v2.5.0
 [2.4.2]: https://github.com/d3Ita/prisme/releases/tag/v2.4.2
 [2.4.1]: https://github.com/d3Ita/prisme/releases/tag/v2.4.1

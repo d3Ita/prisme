@@ -43,13 +43,16 @@ jobs:
           PRISME_RACINE: ${{ runner.temp }}/prisme-essai
           GITHUB_TOKEN: ${{ github.token }}
         run: python .github/scripts/essai_programme.py ${{ matrix.programme }}
-      # 1,1 Go a telecharger : seulement en lancement manuel, avant une sortie
+      # 1,1 Go a telecharger : seulement en lancement manuel, avant une sortie. sd-cli ne demarre pas sans libcuda.so.1 :
+      # elle vient du pilote NVIDIA, installe ici sans carte (535, proche du plus ancien accepte)
       - name: Essai du moteur CUDA sous Linux
         if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
         env:
           PRISME_RACINE: ${{ runner.temp }}/prisme-essai-cuda
           GITHUB_TOKEN: ${{ github.token }}
-        run: python .github/scripts/essai_cuda_linux.py ${{ matrix.programme }}
+        run: |
+          sudo apt-get install -y --no-install-recommends libnvidia-compute-535
+          python .github/scripts/essai_cuda_linux.py ${{ matrix.programme }}
       - uses: actions/upload-artifact@v4
         with:
           name: Prisme-${{ runner.os }}

@@ -1,6 +1,6 @@
 """Installe le moteur d'images CUDA avec le programme Linux construit, et verifie qu'il demarre.
 Les machines de GitHub n'ont pas de carte NVIDIA : la creation d'une image n'est pas essayee, mais les liens de l'archive,
-le demarrage de sd-cli et les bibliotheques du module CUDA le sont (seul libcuda.so.1, fourni par le pilote, peut manquer)."""
+le demarrage de sd-cli et ses bibliotheques le sont. Il faut la bibliotheque du pilote (libcuda.so.1)."""
 import json
 import os
 import subprocess
@@ -47,8 +47,11 @@ dossier = racine / 'sd'
 print('liens', sorted(f'{f.name} -> {os.readlink(f)}' for f in dossier.iterdir() if f.is_symlink()))
 aide = subprocess.run([str(dossier / 'sd-cli'), '--help'], capture_output=True, text=True, timeout=60)
 assert '--diffusion-model' in aide.stdout + aide.stderr, (aide.returncode, aide.stderr[-2000:])
-bibliotheques = subprocess.run(['ldd', str(dossier / 'libggml-cuda.so')], capture_output=True, text=True, check=True).stdout
-print(bibliotheques)
-manquantes = {l.split()[0] for l in bibliotheques.splitlines() if 'not found' in l}
-assert manquantes <= {'libcuda.so.1'}, manquantes
+# Bibliotheques absentes, et fonctions CUDA (cu...) que ce pilote n'aurait pas
+for nom in ('sd-cli', 'libstable-diffusion.so', 'libggml-cuda.so'):
+    fin = subprocess.run(['ldd', '-r', str(dossier / nom)], capture_output=True, text=True)
+    lignes = (fin.stdout + fin.stderr).splitlines()
+    print(nom, [l.strip() for l in lignes if 'cuda' in l or 'cublas' in l or 'gomp' in l])
+    manquants = [l.strip() for l in lignes if 'not found' in l or 'undefined symbol: cu' in l]
+    assert not manquants, (nom, manquants)
 print('moteur CUDA installe', moteur['version'], '| sd-cli demarre')

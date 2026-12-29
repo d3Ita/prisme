@@ -510,10 +510,10 @@ def acceleration_en_place():
 def choisir_moteurs():
     """Moteurs adaptes a cette machine. Sous Windows et Linux, PRISME_ACCELERATION=cuda ou vulkan force le choix. Sous
     Linux, un moteur Vulkan deja installe est garde : CUDA est un gros telechargement, a demander."""
-    if MAC:
-        return SYSTEME
     force = os.environ.get('PRISME_ACCELERATION', '').strip().lower()
     if not WINDOWS:
+        if MAC:
+            return SYSTEME
         cuda = force == 'cuda' or (force != 'vulkan' and acceleration_en_place() != 'vulkan' and carte_nvidia())
         return 'linux-cuda' if cuda else 'linux'
     if force in ('cuda', 'vulkan'):

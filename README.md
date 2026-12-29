@@ -119,7 +119,7 @@ Prisme aims to be the simplest way to run image models locally, not the most pow
 |---|---|---|---|
 | Windows 10 or 11 | `Prisme.exe` | NVIDIA (CUDA), or AMD and Intel (Vulkan); 8 GB of VRAM or more recommended | Tested |
 | macOS 13 or later | `Prisme-macOS-arm64.dmg` | Apple Silicon (M1 or later, Metal), 16 GB of memory or more recommended | Tested on M3 |
-| Linux x64 (Ubuntu 24.04 or similar) | `Prisme-Linux-x64.tar.gz` | Any GPU with a Vulkan driver | Experimental |
+| Linux x64 (Ubuntu 24.04 or similar) | `Prisme-Linux-x64.tar.gz` | NVIDIA (CUDA, driver 525 or later), or any GPU with a Vulkan driver | Experimental |
 
 You also need models compatible with stable-diffusion.cpp (GGUF or safetensors, see [Choosing models for your machine](#choosing-models-for-your-machine)) and an internet connection on first launch, to install the engines.
 
@@ -145,7 +145,7 @@ Other cards have not been measured yet. As a guide: with 8 GB of video memory, p
 2. Open Prisme and click **Install everything**. Prisme reads your computer, picks the [models for your machine](#choosing-models-for-your-machine) and installs them with the engine for your graphics card and the text engine used by **Improve**: 6 to 14 GB in all, with one progress bar, and an interrupted model download resumes. On Windows, opened from Downloads or the desktop, it also copies itself to its own folder (`Prisme` in your user folder, or the one you choose) and can add Start menu and desktop shortcuts.
 3. Describe an image and press Enter.
 
-To choose each piece yourself, click **Choose myself** on the welcome screen. To use your own models, put them in a `models` folder (LoRA go in `models/loras`): next to the program on Windows and Linux, in `~/Prisme/models` on macOS, then pick a file for each role in **Your setup**. Without the NVIDIA driver, Prisme picks the Vulkan engine; set `PRISME_ACCELERATION=cuda` or `vulkan` to force a choice. In a folder of its own, `Prisme.exe` stays portable: everything is kept next to it.
+To choose each piece yourself, click **Choose myself** on the welcome screen. To use your own models, put them in a `models` folder (LoRA go in `models/loras`): next to the program on Windows and Linux, in `~/Prisme/models` on macOS, then pick a file for each role in **Your setup**. Without the NVIDIA driver, Prisme picks the Vulkan engine; on Windows and Linux, set `PRISME_ACCELERATION=cuda` or `vulkan` to force a choice. In a folder of its own, `Prisme.exe` stays portable: everything is kept next to it.
 
 ```
 Prisme.exe    (prisme on Linux, Prisme.app on macOS)
@@ -183,7 +183,7 @@ tar -xzf Prisme-Linux-x64.tar.gz
 ./prisme
 ```
 
-The engines need OpenMP and Vulkan. If Prisme reports missing libraries, install them with `sudo apt install libgomp1 libvulkan1`, plus the Vulkan driver of your GPU (for example `mesa-vulkan-drivers`). On Linux, Prisme opens in a browser window (Chrome, Chromium, Edge or Brave when one is installed, otherwise your default browser). The desktop window is available with `./prisme --qt` once Qt's system libraries are installed (`sudo apt install libxcb-cursor0 libegl1`).
+The engines need OpenMP and Vulkan. If Prisme reports missing libraries, install them with `sudo apt install libgomp1 libvulkan1`, plus the Vulkan driver of your GPU (for example `mesa-vulkan-drivers`). With an NVIDIA card, a new installation gets the CUDA image engine (1.1 GB); prompt enhancement stays on Vulkan. If Prisme already installed the Vulkan engine, it is kept: start Prisme once with `PRISME_ACCELERATION=cuda ./prisme` and install the engine again to switch, or with `vulkan` to go back. On Linux, Prisme opens in a browser window (Chrome, Chromium, Edge or Brave when one is installed, otherwise your default browser). The desktop window is available with `./prisme --qt` once Qt's system libraries are installed (`sudo apt install libxcb-cursor0 libegl1`).
 
 You can also build Prisme yourself or run `app/serveur.py` directly on any system.
 

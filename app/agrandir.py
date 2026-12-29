@@ -44,12 +44,16 @@ def morceau_png(genre, contenu):
     return struct.pack('>I', len(contenu)) + genre + contenu + struct.pack('>I', zlib.crc32(genre + contenu) & 0xffffffff)
 
 
+def texte_du_moteur(genre, contenu):
+    """Morceau texte ecrit par sd-cli : la description, ou son programme (« dgl », versions recentes)."""
+    return genre in (b'tEXt', b'iTXt', b'zTXt') and contenu.split(b'\x00', 1)[0] in (b'parameters', b'dgl')
+
+
 def copier_description(source, sortie):
     """Remplace la description de l'image agrandie (sd-cli y ecrit ses reglages d'agrandissement) par celle de l'image
     d'origine : description, variante et LoRA restent ceux de la creation."""
     textes = [(g, c) for g, c in morceaux_png(Path(source).read_bytes()) if g == b'tEXt' and c.startswith(b'parameters\x00')]
-    morceaux = [(g, c) for g, c in morceaux_png(Path(sortie).read_bytes())
-                if not (g in (b'tEXt', b'iTXt', b'zTXt') and c.split(b'\x00', 1)[0] == b'parameters')]
+    morceaux = [(g, c) for g, c in morceaux_png(Path(sortie).read_bytes()) if not texte_du_moteur(g, c)]
     resultat = SIGNATURE_PNG
     for genre, contenu in morceaux:
         resultat += morceau_png(genre, contenu)

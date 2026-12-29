@@ -17,6 +17,7 @@ import re
 import secrets
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import tarfile
@@ -416,7 +417,7 @@ MOTEURS_PAR_SYSTEME = {
                       'sha256': '7cf10d097449202aad72a7207d48ddfcfeb8ef719fd093b1727a93cdca4913b2'}],
     },
   },
-  # Linux : versions Vulkan, qui marchent avec les cartes NVIDIA, AMD et Intel
+  # Linux sans carte NVIDIA, ou deja installe avant l'arrivee de CUDA : versions Vulkan, pour toutes les cartes
   'linux': {
     'image': {
         'nom': 'stable-diffusion.cpp', 'version': 'master-1039-290148d', 'dossier': 'sd', 'executable': 'sd-cli',
@@ -425,6 +426,21 @@ MOTEURS_PAR_SYSTEME = {
     },
     'texte': {
         'nom': 'llama.cpp', 'version': 'b12100', 'dossier': 'llama', 'executable': 'llama-server',
+        'archives': [{'url': LLAMA_VERSION + 'llama-b12100-bin-ubuntu-vulkan-x64.tar.gz', 'taille': 35860090,
+                      'sha256': 'dfe0478b552af911cb3b1fc15943106f6adbc949df446903ed0098ba602e079a'}],
+    },
+  },
+  # Linux avec une carte NVIDIA : moteur d'images CUDA, ses bibliotheques comprises. Il n'existe pas dans la version
+  # epinglee pour les autres systemes : celle-ci est plus recente. Le moteur de texte reste en Vulkan
+  'linux-cuda': {
+    'image': {
+        'nom': 'stable-diffusion.cpp', 'version': 'master-1352-400a530', 'dossier': 'sd', 'executable': 'sd-cli',
+        'archives': [{'url': 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/'
+                             'sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip', 'taille': 1110108999,
+                      'sha256': '371de58a09cde25469771796e8d7fdd49d81d902bd8c722ec7bf110aa2abb4ef'}],
+    },
+    'texte': {
+        'nom': 'llama.cpp', 'version': 'b12100', 'dossier': 'llama', 'executable': 'llama-server', 'acceleration': 'Vulkan',
         'archives': [{'url': LLAMA_VERSION + 'llama-b12100-bin-ubuntu-vulkan-x64.tar.gz', 'taille': 35860090,
                       'sha256': 'dfe0478b552af911cb3b1fc15943106f6adbc949df446903ed0098ba602e079a'}],
     },
@@ -449,6 +465,7 @@ LIENS_SECOURS = {
     'cudart-sd-bin-win-cu12-x64.zip': 'https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/assets/699545839',
     'sd-master-290148d-bin-win-vulkan-x64.zip': 'https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/assets/699547949',
     'sd-master-290148d-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip': 'https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/assets/699547131',
+    'sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip': 'https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/assets/953404237',
     'sd-master-290148d-bin-Darwin-macOS-26.6.2-arm64.zip': 'https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/assets/699546521',
     'llama-b12100-bin-win-cuda-12.4-x64.zip': 'https://api.github.com/repos/ggml-org/llama.cpp/releases/assets/708736623',
     'llama-b12100-bin-win-vulkan-x64.zip': 'https://api.github.com/repos/ggml-org/llama.cpp/releases/assets/708738790',
@@ -459,19 +476,46 @@ for _moteurs in MOTEURS_PAR_SYSTEME.values():
     for _moteur in _moteurs.values():
         for _archive in _moteur['archives']:
             _archive['secours'] = LIENS_SECOURS.get(_archive['url'].rsplit('/', 1)[1])
-ACCELERATIONS = {'windows': 'CUDA', 'windows-vulkan': 'Vulkan', 'linux': 'Vulkan', 'mac': 'Metal'}
+ACCELERATIONS = {'windows': 'CUDA', 'windows-vulkan': 'Vulkan', 'linux': 'Vulkan', 'linux-cuda': 'CUDA', 'mac': 'Metal'}
+
+
+def sortie_outil(commande):
+    """Sortie d'un outil de diagnostic deja present sur la machine (nvidia-smi...), ou '' s'il manque."""
+    try:
+        return subprocess.run(commande, capture_output=True, text=True, timeout=10, creationflags=SANS_CONSOLE).stdout
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ''
 
 
 def carte_nvidia():
-    """Le pilote NVIDIA installe nvcuda.dll dans System32 : sans lui, les moteurs CUDA ne peuvent pas marcher."""
+    """Une carte NVIDIA dont le pilote fait marcher les moteurs CUDA. Sous Windows, il installe nvcuda.dll dans System32.
+    Sous Linux, il faut libcuda.so.1 pour CUDA 12 ou plus (les cartes trop anciennes s'arretent avant) et une carte presente."""
+    if not WINDOWS:
+        version = ctypes.c_int()
+        try:
+            if ctypes.CDLL('libcuda.so.1').cuDriverGetVersion(ctypes.byref(version)) != 0 or version.value < 12000:
+                return False
+        except (OSError, AttributeError):
+            return False
+        return sortie_outil(['nvidia-smi', '-L']).startswith('GPU ')
     return (Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'nvcuda.dll').is_file()
 
 
+def acceleration_en_place():
+    """Sous Linux, l'acceleration du moteur d'images deja installe : 'cuda', 'vulkan', ou None (absent, ou compile par
+    l'utilisateur)."""
+    return next((a for a in ('cuda', 'vulkan') if (SD_CLI.parent / f'libggml-{a}.so').is_file()), None) if SD_CLI.is_file() else None
+
+
 def choisir_moteurs():
-    """Moteurs adaptes a cette machine. Sous Windows, PRISME_ACCELERATION=cuda ou vulkan force le choix."""
-    if not WINDOWS:
-        return SYSTEME
+    """Moteurs adaptes a cette machine. Sous Windows et Linux, PRISME_ACCELERATION=cuda ou vulkan force le choix. Sous
+    Linux, un moteur Vulkan deja installe est garde : CUDA est un gros telechargement, a demander."""
     force = os.environ.get('PRISME_ACCELERATION', '').strip().lower()
+    if not WINDOWS:
+        if MAC:
+            return SYSTEME
+        cuda = force == 'cuda' or (force != 'vulkan' and acceleration_en_place() != 'vulkan' and carte_nvidia())
+        return 'linux-cuda' if cuda else 'linux'
     if force in ('cuda', 'vulkan'):
         return 'windows' if force == 'cuda' else 'windows-vulkan'
     return 'windows' if carte_nvidia() else 'windows-vulkan'
@@ -1026,6 +1070,9 @@ verrou_installations = threading.Lock()
 
 
 def moteur_installe(nom):
+    # Sous Linux, un moteur d'images de l'autre acceleration est a remplacer (choix force, ou carte NVIDIA retiree)
+    if nom == 'image' and SYSTEME == 'linux' and acceleration_en_place() not in (None, ACCELERATION.lower()):
+        return False
     return (RACINE / MOTEURS[nom]['dossier'] / MOTEURS[nom]['executable']).is_file()
 
 
@@ -1046,16 +1093,35 @@ def extraire_archive(archive, dossier):
             for m in z.infolist():
                 if not chemin_relatif_sur(m.filename):
                     raise RuntimeError(f'Archive refusée : chemin interdit ({m.filename})')
+            liens = {}
             for m in z.infolist():
                 if m.is_dir():
                     continue
                 cible = temporaire / PurePosixPath(m.filename.replace('\\', '/'))
                 cible.parent.mkdir(parents=True, exist_ok=True)
+                # Les zip de Linux gardent les liens symboliques (libggml.so.1 -> libggml.so.1.3.0), dont le contenu est
+                # le chemin vise : zipfile en ferait des fichiers texte, et le moteur ne demarrerait pas
+                if stat.S_ISLNK(m.external_attr >> 16):
+                    vise = z.read(m).decode('utf-8')
+                    if not chemin_relatif_sur(vise):
+                        raise RuntimeError(f'Archive refusée : chemin interdit ({m.filename})')
+                    liens[cible] = vise
+                    continue
                 with z.open(m) as source, open(cible, 'wb') as destination:
                     shutil.copyfileobj(source, destination)
                 # Les zip de Linux et Mac gardent le droit d'execution, que zipfile n'applique pas
                 if not WINDOWS and (m.external_attr >> 16) & 0o111:
                     cible.chmod(0o755)
+            # Apres les fichiers : rien n'est ecrit a travers un lien
+            for cible, vise in liens.items():
+                try:
+                    os.symlink(vise, cible)
+                except OSError:
+                    # Windows sans droit de creer des liens : une copie du fichier vise, au bout des liens
+                    fin = cible
+                    for _ in liens:
+                        fin = fin.parent / liens[fin] if fin in liens else fin
+                    shutil.copy2(fin, cible)
     contenu = list(temporaire.iterdir())
     source = contenu[0] if len(contenu) == 1 and contenu[0].is_dir() else temporaire
     for element in source.iterdir():
@@ -1238,7 +1304,7 @@ def installer_moteur(nom):
 def etat_moteurs():
     with verrou_installations:
         return {nom: {'installe': moteur_installe(nom), 'nom': m['nom'], 'version': m['version'], 'requiert': m.get('requiert'),
-                      'acceleration': ACCELERATION,
+                      'acceleration': m.get('acceleration', ACCELERATION),
                       'taille': sum(a['taille'] for a in m['archives']),
                       'installation': dict(installations[nom]) if nom in installations else None}
                 for nom, m in MOTEURS.items()}
@@ -1293,14 +1359,6 @@ def memoire_systeme():
         return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
     except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
         return 0
-
-
-def sortie_outil(commande):
-    """Sortie d'un outil de diagnostic deja present sur la machine (nvidia-smi...), ou '' s'il manque."""
-    try:
-        return subprocess.run(commande, capture_output=True, text=True, timeout=10, creationflags=SANS_CONSOLE).stdout
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return ''
 
 
 def cartes_registre():
@@ -2474,6 +2532,10 @@ def options_loras(r):
     return ['--lora-model-dir', str(LORAS)] + (['--lora-apply-mode', mode] if mode in MODES_LORA and mode != 'auto' else [])
 
 
+def prompt_avec_loras(r, prompt):
+    return prompt + ''.join(f'<lora:{Path(l["nom"]).with_suffix("").as_posix()}:{l["force"]}>' for l in loras_actifs(r))
+
+
 def arguments(r, prompt, largeur, hauteur, seed, source, sortie, vision=True):
     """source : l'image de reference, ou une liste (image de depart puis personnages), ou None."""
     edition = []
@@ -2490,7 +2552,7 @@ def arguments(r, prompt, largeur, hauteur, seed, source, sortie, vision=True):
         '--diffusion-model', str(MODELES / r['modele_diffusion']),
         '--llm', str(MODELES / r['modele_texte']),
         '--vae', str(MODELES / r['vae']),
-        '-p', prompt + ''.join(f'<lora:{Path(l["nom"]).with_suffix("").as_posix()}:{l["force"]}>' for l in loras_actifs(r)),
+        '-p', prompt_avec_loras(r, prompt),
         '--steps', str(r['etapes']), '--cfg-scale', str(r['cfg']), '--sampling-method', r['methode'],
         '-W', str(largeur), '-H', str(hauteur), '--seed', str(seed), '--threads', str(fils_calcul()),
     ] + options + options_loras(r) + ['-o', str(sortie)]
@@ -2665,17 +2727,37 @@ def nom_projet(valeur):
     return ' '.join(str(valeur or '').split())[:60]
 
 
+def completer_description(chemin, r, prompt, largeur, hauteur, seed):
+    """Ecrit la description et les reglages d'une creation dans son PNG, comme sd-cli jusqu'a la version master-1039. Les
+    versions suivantes les rangent autrement, sans les reglages complets, avec le chemin des modeles sur cet ordinateur
+    (morceau « dgl ») : il est retire, une image partagee ne doit pas le montrer."""
+    morceaux = agrandir.morceaux_png(chemin.read_bytes())
+    if any(g == b'tEXt' and c.startswith(b'parameters\x00') for g, c in morceaux):
+        return
+    bloc = {'sample_params': {'sample_steps': r['etapes'], 'sample_method': r['methode'], 'guidance': {'txt_cfg': r['cfg']}},
+            'models': {'diffusion_model': Path(r['modele_diffusion']).name, 'llm': Path(r['modele_texte']).name,
+                       'vae': Path(r['vae']).name}}
+    texte = (f'{prompt_avec_loras(r, prompt)}\nSteps: {r["etapes"]}, CFG scale: {r["cfg"]}, Sampler: {r["methode"]}, Seed: {seed}, '
+             f'Size: {largeur}x{hauteur}, Model: {bloc["models"]["diffusion_model"]}, SDCPP: {json.dumps(bloc, ensure_ascii=False)}')
+    morceaux = [(g, c) for g, c in morceaux if not agrandir.texte_du_moteur(g, c)]
+    morceaux.insert(1, (b'tEXt', b'parameters\x00' + texte.encode('utf-8')))
+    ecrire_png(chemin, morceaux)
+
+
+def ecrire_png(chemin, morceaux):
+    """Remplace un PNG d'un coup : une coupure ne laisse pas une image a moitie ecrite."""
+    temporaire = chemin.with_name(chemin.name + '.tmp')
+    temporaire.write_bytes(agrandir.SIGNATURE_PNG + b''.join(agrandir.morceau_png(g, c) for g, c in morceaux))
+    os.replace(temporaire, chemin)
+
+
 def noter_dans_png(chemin, donnees):
     """Ajoute a une image le morceau texte « prisme » (JSON : duree, memoire, comparaison...), avant les pixels pour que
     lire_infos le trouve sans lire toute l'image."""
     morceaux = agrandir.morceaux_png(chemin.read_bytes())
-    texte = agrandir.morceau_png(b'tEXt', b'prisme\x00' + json.dumps(donnees, ensure_ascii=True).encode())
     i = next(n for n, (genre, _) in enumerate(morceaux) if genre == b'IDAT')
-    contenu = agrandir.SIGNATURE_PNG + b''.join(agrandir.morceau_png(g, c) for g, c in morceaux[:i]) + texte \
-        + b''.join(agrandir.morceau_png(g, c) for g, c in morceaux[i:])
-    temporaire = chemin.with_name(chemin.name + '.tmp')
-    temporaire.write_bytes(contenu)
-    os.replace(temporaire, chemin)
+    morceaux.insert(i, (b'tEXt', b'prisme\x00' + json.dumps(donnees, ensure_ascii=True).encode()))
+    ecrire_png(chemin, morceaux)
 
 
 def lire_infos(chemin):
@@ -2850,6 +2932,7 @@ def generer(params):
                 mesures['personnages'] = [p['nom'] for p in fiches]
                 mesures['description'] = params['prompt']
             try:
+                completer_description(sortie, r, prompt_moteur, params['largeur'], params['hauteur'], seed)
                 noter_dans_png(sortie, mesures)
             except (OSError, ValueError, StopIteration):
                 pass
